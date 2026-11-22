@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Picaphoto</string>
+
+    <!-- Navigation -->
+    <string name="nav_search">Search</string>
+    <string name="nav_indexing">Indexing</string>
+    <string name="nav_people">People</string>
+    <string name="nav_settings">Settings</string>
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_skip">Skip</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_grant">Allow</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_close">Close</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title">Welcome to Picaphoto</string>
+    <string name="onboarding_subtitle">Search your gallery naturally, 100%% offline on your device.</string>
+    <string name="perm_photos_title">Photo Gallery Access</string>
+    <string name="perm_photos_desc">Required to index and search your on-device photos. Everything stays private on your phone.</string>
+    <string name="perm_photos_partial">Partial access granted. Only selected photos will be indexed.</string>
+    <string name="perm_location_title">Photo Location Metadata (Optional)</string>
+    <string name="perm_location_desc">Reads GPS tags from photos so you can search by city or place name offline. Skip to disable place filters.</string>
+    <string name="perm_mic_title">Microphone for Voice Search (Optional)</string>
+    <string name="perm_mic_desc">Lets you press and hold to speak queries offline. Audio is never saved. Skip to use typing only.</string>
+    <string name="perm_status_granted">Granted</string>
+    <string name="perm_status_partial">Partial</string>
+    <string name="perm_status_denied">Not granted</string>
+    <string name="onboarding_start_button">Start Searching</string>
+    <string name="onboarding_request_photos">Allow Photos</string>
+    <string name="onboarding_request_location">Allow Location Metadata</string>
+    <string name="onboarding_request_mic">Allow Microphone</string>
+
+    <!-- Search -->
+    <string name="search_placeholder">Describe a photo, place, person, or date…</string>
+    <string name="search_submit_cd">Run search</string>
+    <string name="search_clear_cd">Clear query</string>
+    <string name="search_mic_cd">Hold to speak a search query</string>
+    <string name="search_mic_hold_hint">Hold mic to speak</string>
+    <string name="search_mic_listening">Listening… release to search</string>
+    <string name="search_mic_disabled_banner">Microphone permission denied — typing search still works.</string>
+    <string name="search_location_disabled_banner">Media location access is denied — place filters are disabled.</string>
+    <string name="search_partial_access_banner">Partial photo access active — only selected photos are searchable.</string>
+    <string name="search_demo_chip">Demo mode</string>
+    <string name="search_transcript_label">Heard: %1$s</string>
+    <string name="search_transcript_edit_title">Edit voice transcript</string>
+    <string name="search_results_count">%1$d photos found</string>
+    <string name="search_empty_title">Ask for any memory</string>
+    <string name="search_empty_body">Try \"sunset at the beach\", \"yesterday\", or \"with Ana in Cebu\".</string>
+    <string name="search_no_results_title">No matching photos</string>
+    <string name="search_no_results_body">Try broader words or make sure your gallery has finished indexing.</string>
+    <string name="search_no_photos_indexed">No photos indexed yet. Open Indexing to scan your gallery.</string>
+    <string name="search_permission_revoked">Photo permission was revoked. Re-grant access in Settings or Onboarding.</string>
+    <string name="search_photo_cd">Photo taken %1$s</string>
+
+    <!-- Indexing -->
+    <string name="indexing_title">Gallery Indexing</string>
+    <string name="indexing_status_running">Indexing photos…</string>
+    <string name="indexing_status_paused">Indexing paused</string>
+    <string name="indexing_status_idle">Up to date</string>
+    <string name="indexing_status_waiting_charge">Waiting for charger…</string>
+    <string name="indexing_progress_counts">%1$d / %2$d photos</string>
+    <string name="indexing_rate_format">%.1f photos/sec</string>
+    <string name="indexing_last_scan">Last scan: %1$s</string>
+    <string name="indexing_never_scanned">Never scanned</string>
+    <string name="indexing_pause">Pause</string>
+    <string name="indexing_resume">Resume</string>
+    <string name="indexing_scan_now">Scan Now</string>
+    <string name="indexing_charging_only">Index only while charging</string>
+    <string name="indexing_charging_only_desc">Saves battery by running heavy AI indexing when plugged in.</string>
+    <string name="indexing_zero_photos">No photos found on this device.</string>
+
+    <!-- Photo Viewer -->
+    <string name="viewer_title">Photo Details</string>
+    <string name="viewer_date_label">Date</string>
+    <string name="viewer_place_label">Place</string>
+    <string name="viewer_people_label">People</string>
+    <string name="viewer_unknown_date">Unknown date</string>
+    <string name="viewer_unknown_place">No location metadata</string>
+    <string name="viewer_place_disabled">Place hidden (location permission off)</string>
+    <string name="viewer_no_people">No faces detected</string>
+    <string name="viewer_unnamed_person">Person #%1$d</string>
+    <string name="viewer_not_found">This photo is no longer available.</string>
+
+    <!-- People -->
+    <string name="people_title">People</string>
+    <string name="people_disclaimer">On-device face grouping only — no identity recognition. You choose all names.</string>
+    <string name="people_empty_title">No face groups yet</string>
+    <string name="people_empty_body">Grouped faces appear here after your gallery is indexed.</string>
+    <string name="people_face_count">%1$d photos</string>
+    <string name="people_rename">Rename</string>
+    <string name="people_merge">Merge</string>
+    <string name="people_split">Split faces</string>
+    <string name="people_delete_all">Delete All Face Data</string>
+    <string name="people_rename_title">Rename Group</string>
+    <string name="people_rename_hint">Enter name</string>
+    <string name="people_merge_title">Merge Into Group</string>
+    <string name="people_merge_desc">Select the group to merge \"%1$s\" into:</string>
+    <string name="people_split_title">Split Face From %1$s</string>
+    <string name="people_split_action">Split out</string>
+    <string name="people_delete_all_title">Delete all face data?</string>
+    <string name="people_delete_all_body">This removes all detected face embeddings and group names from the local database. Your photos are untouched.</string>
+    <string name="people_face_item">Face #%1$d</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_demo_banner_title">Demo mode: models not found</string>
+    <string name="settings_demo_banner_body">Deterministic fallback encoders and stub speech engine are active. Add LiteRT and Vosk assets to enable full AI search.</string>
+    <string name="settings_section_indexing">Indexing</string>
+    <string name="settings_reindex">Re-index entire gallery</string>
+    <string name="settings_reindex_desc">Clears cached embeddings and re-scans all photos.</string>
+    <string name="settings_section_companion">Voice Companion</string>
+    <string name="settings_voice_enabled">Companion voice</string>
+    <string name="settings_voice_enabled_desc">Play recorded clips or offline Text-to-Speech alongside the speech bubble.</string>
+    <string name="settings_section_privacy">Privacy &amp; Data</string>
+    <string name="settings_delete_all">Delete all local data</string>
+    <string name="settings_delete_all_desc">Wipes photo index, embeddings, and face groups. Never deletes actual gallery photos.</string>
+    <string name="settings_delete_confirm_title">Delete all local index data?</string>
+    <string name="settings_delete_confirm_body">All indexed embeddings, places, and face groups will be erased. You can re-index anytime.</string>
+    <string name="settings_permissions_revisit">Review permissions</string>
+    <string name="settings_section_about">About &amp; Attribution</string>
+    <string name="settings_version_format">Version %1$s (hold for debug)</string>
+    <string name="settings_attribution_geonames">Gazetteer data: GeoNames (cities15000), licensed under CC BY 4.0.</string>
+    <string name="settings_attribution_models">Models &amp; Libraries: MobileCLIP (Apple Sample Code License), MobileFaceNet (MIT), Vosk (Apache 2.0), LiteRT (Apache 2.0), Bundled ML Kit Face Detection (Google ML Kit Terms).</string>
+    <string name="settings_debug_title">Performance Debug Panel</string>
+    <string name="settings_debug_search">Last search: %.2f ms</string>
+    <string name="settings_debug_index">Last photo index: %1$.2f ms (%2$.1f photos/s)</string>
+    <string name="settings_debug_transcript">Transcript delay: %.2f ms</string>
+    <string name="settings_debug_voice">Voice-line delay: %.2f ms</string>
+    <string name="settings_debug_models">Image: %1$s | Text: %2$s | Face: %3$s | Vosk: %4$s | Geo: %5$s</string>
+    <string name="settings_debug_real">Asset</string>
+    <string name="settings_debug_fake">Fallback</string>
+
+    <!-- Companion Voice Lines -->
+    <string name="voice_greet">Hi! Tell me what photo you want to find.</string>
+    <string name="voice_listening">I am listening! Go ahead.</string>
+    <string name="voice_searching">Looking through your memories…</string>
+    <string name="voice_found_many">Found %1$d matching photos!</string>
+    <string name="voice_found_few">Here are %1$d photos I found.</string>
+    <string name="voice_not_found">Hmm, I could not find any matching photos.</string>
+    <string name="voice_mic_denied">Microphone is off, so feel free to type your search.</string>
+    <string name="voice_tts_missing">Offline voice is unavailable, so I will reply here in text.</string>
+    <string name="voice_error">Oops, something went wrong. Want to try again?</string>
+    <string name="companion_avatar_cd">Picaphoto companion avatar</string>
+</resources>

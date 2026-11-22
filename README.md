@@ -1,0 +1,66 @@
+# Picaphoto
+
+**Picaphoto** is a 100% offline, AI-assisted Android photo search app with an original anime-style voice companion. All indexing, semantic retrieval, reverse geocoding, face grouping, speech recognition, and voice synthesis run on-device — even in airplane mode.
+
+## Key Properties
+- **Offline by construction**: No `INTERNET` or `ACCESS_NETWORK_STATE` permissions in the merged manifest (explicitly stripped via `tools:node="remove"`), no analytics, no Firebase, no Play Services model downloads.
+- **Privacy first**: Audio is streamed in RAM only and never written to storage. Photo paths, face vectors, and voice transcripts are never logged. Face grouping is on-device clustering only (no identity recognition); all names are user-given.
+- **Demo mode out of the box**: When binary model weights are not yet placed in `app/src/main/assets/`, the app automatically runs with deterministic hash-based encoders, a stub speech engine, and a built-in Philippine fallback gazetteer, displaying a "Demo mode" banner in Settings and chip on Search.
+- **Zero-logic design & character swaps**: See [DESIGN_HANDOFF.md](DESIGN_HANDOFF.md) and [VOICE_LINES.md](VOICE_LINES.md).
+
+## Setup & Building
+
+### 1. Prerequisites
+- **JDK 17** (required by AGP 8.13.2 / Gradle 8.13)
+- **Android SDK** with `compileSdk = 36` (`android-36`), Build-Tools `35.0.0+`, and `minSdk = 29`
+- **Android Studio** (Meerkat / Narwhal or newer) or Gradle CLI (`./gradlew`)
+- **Python 3.10+** (only needed if converting MobileCLIP weights or building the GeoNames gazetteer)
+
+### 2. Environment Configuration
+1. **Android SDK (`local.properties`)**:
+   - Opening the project in Android Studio generates `local.properties` automatically.
+   - For CLI builds, copy `local.properties.example` to `local.properties` and set `sdk.dir` to your Android SDK path.
+2. **Shell / Tooling Environment (`.env`)**:
+   - Copy `.env.example` to `.env` and fill in `JAVA_HOME`, `ANDROID_HOME`, and (if generating assets) your GeoNames paths.
+   - Both `local.properties` and `.env` are ignored by `.gitignore`.
+   - Picaphoto uses **no cloud API keys** and declares **no network permissions**.
+
+### 3. Build & Test
+1. Open the project root in **Android Studio** and let Gradle sync via `gradle/libs.versions.toml`, or run from the terminal:
+   - **PowerShell (Windows)**:
+     ```powershell
+     $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
+     $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+     .\gradlew.bat testDebugUnitTest assembleDebug
+     ```
+   - **Bash (macOS / Linux)**:
+     ```bash
+     export JAVA_HOME=/path/to/jdk-17
+     export ANDROID_HOME=/path/to/Android/Sdk
+     ./gradlew testDebugUnitTest assembleDebug
+     ```
+2. Build the R8-minified release APK: `./gradlew assembleRelease`
+3. Run the instrumented Room test on an emulator or device: `./gradlew connectedDebugAndroidTest`
+
+## Expected Model & Asset Paths
+Place binary assets under `app/src/main/assets/` (already configured with `noCompress` in `app/build.gradle.kts`):
+
+| Asset Path | Expected Input Tensor | Expected Output Tensor | How to Obtain |
+| --- | --- | --- | --- |
+| `assets/models/image_encoder_int8.tflite` | `[1, 256, 256, 3]` float32/int8 RGB | `[1, 512]` float32/int8 normalized | Run `tools/convert_mobileclip_to_litert.py` |
+| `assets/models/text_encoder_int8.tflite` | `[1, 77]` int32 CLIP BPE IDs | `[1, 512]` float32/int8 normalized | Run `tools/convert_mobileclip_to_litert.py` |
+| `assets/models/clip_vocab.json` | JSON token->id map | — | Exported by `tools/convert_mobileclip_to_litert.py` |
+| `assets/models/clip_merges.txt` | BPE merge pairs | — | Exported by `tools/convert_mobileclip_to_litert.py` |
+| `assets/models/mobilefacenet.tflite` | `[1, 112, 112, 3]` float32/int8 RGB | `[1, 192]` float32/int8 normalized | Export MobileFaceNet to TFLite/LiteRT |
+| `assets/models/vosk-model-small-en-us/` | Extracted Vosk small-en-us directory (`am/`, `conf/`, `graph/`, `ivector/`) | — | Download `vosk-model-small-en-us-0.15` from Alpha Cephei and unzip here |
+| `assets/geo/cities.bin` | Compact `PGEO` binary gazetteer | — | Run `tools/build_gazetteer.py` on GeoNames `cities15000.txt` |
+| `res/raw/<id>.ogg` (optional) | Companion voice lines | — | See `VOICE_LINES.md` |
+| `res/drawable-nodpi/companion_*.png` (optional) | Companion sprites | — | See `DESIGN_HANDOFF.md` |
+
+## Attribution & Licenses
+- **GeoNames** (`cities15000`): Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **MobileCLIP**: Apple Sample Code License.
+- **MobileFaceNet**: MIT License.
+- **Vosk**: Apache License 2.0.
+- **LiteRT**: Apache License 2.0.
+- **Bundled ML Kit Face Detection**: Google ML Kit Terms of Service.

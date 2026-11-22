@@ -1,0 +1,53 @@
+# Gradle & Build Outputs
+.gradle/
+build/
+*/build/
+.kotlin/
+captures/
+output.json
+
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+.navigation/
+local.properties
+*.hprof
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+!local.properties.example
+*.jks
+*.keystore
+signing.properties
+
+# Android Lint & Test Artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+lint-results*.html
+lint-results*.xml
+
+# Large Downloaded / Generated Binary Models & Assets (keep source code lightweight)
+app/src/main/assets/models/*.tflite
+app/src/main/assets/models/clip_vocab.json
+app/src/main/assets/models/clip_merges.txt
+app/src/main/assets/models/vosk-model-small-en-us/
+app/src/main/assets/geo/cities.bin
+
+# Python Tooling (tools/)
+tools/.venv/
+tools/venv/
+tools/__pycache__/
+*.pyc
+*.pyo
+.Python
+
+# OS Generated Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*~

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/companion_*,@raw/greet,@raw/listening,@raw/searching,@raw/found_many,@raw/found_few,@raw/not_found,@raw/mic_denied,@raw/tts_missing,@raw/error" />

@@ -1,0 +1,13 @@
+# ==============================================================================
+# Android Gradle local.properties Example
+# ==============================================================================
+# Copy this file to `local.properties` (gitignored) when building from the
+# command line without Android Studio generating it automatically.
+#
+# Use forward slashes (/) or escaped backslashes (\\) on Windows:
+#   Windows: sdk.dir=C\:\\Users\\YourName\\AppData\\Local\\Android\\Sdk
+#   macOS:   sdk.dir=/Users/YourName/Library/Android/sdk
+#   Linux:   sdk.dir=/home/YourName/Android/Sdk
+# ==============================================================================
+
+sdk.dir=/path/to/Android/Sdk
