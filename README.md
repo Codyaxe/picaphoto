@@ -7,6 +7,7 @@
 - **Privacy first**: Audio is streamed in RAM only and never written to storage. Photo paths, face vectors, and voice transcripts are never logged. Face grouping is on-device clustering only (no identity recognition); all names are user-given.
 - **Demo mode out of the box**: When binary model weights are not yet placed in `app/src/main/assets/`, the app automatically runs with deterministic hash-based encoders, a stub speech engine, and a built-in Philippine fallback gazetteer, displaying a "Demo mode" banner in Settings and chip on Search.
 - **Zero-logic design & character swaps**: See [DESIGN_HANDOFF.md](DESIGN_HANDOFF.md) and [VOICE_LINES.md](VOICE_LINES.md).
+- **What is missing & full setup checklist**: See [SETUP_AND_MISSING.md](SETUP_AND_MISSING.md).
 
 ## Setup & Building
 
