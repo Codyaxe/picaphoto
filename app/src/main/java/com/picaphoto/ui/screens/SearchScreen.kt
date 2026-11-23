@@ -502,17 +502,17 @@ private fun HomeAndChatUnifiedContent(
 
     val chatProgress = chatProgressAnim.value
     val companionBaseHeight = lerp(216.dp, 270.dp, chatProgress)
-    val companionStageHeight = companionBaseHeight * (1f - expandProgress)
+    val sheetTopY = companionBaseHeight * (1f - expandProgress)
 
     // Girl & speech bubble smoothly zoom together during Home <-> Chat & Expand/Collapse
     val picaWidth = lerp(200.dp, 320.dp, chatProgress)
     val picaHeight = lerp(211.dp, 340.dp, chatProgress)
     val picaOffsetX = lerp((-18).dp, (-70).dp, chatProgress)
-    val picaOffsetY = lerp(8.dp, 40.dp, chatProgress)
+    val picaTop = lerp(13.dp, (-22).dp, chatProgress)
     val bubbleWidth = lerp(196.dp, 184.dp, chatProgress)
     val bubbleTopPad = lerp(8.dp, 68.dp, chatProgress)
-    val stageScale = (1f - expandProgress * 0.22f).coerceIn(0.75f, 1f)
-    val stageAlpha = (1f - expandProgress * 1.35f).coerceIn(0f, 1f)
+    val stageScale = (1f - expandProgress * 0.14f).coerceIn(0.84f, 1f)
+    val stageAlpha = (1f - expandProgress * 1.45f).coerceIn(0f, 1f)
 
     // After drawer closes back to Home, Pica + speech bubble emerge upward from behind the search+mic seam
     val picaReveal = (revealProgress / 0.72f).coerceIn(0f, 1f)
@@ -531,26 +531,34 @@ private fun HomeAndChatUnifiedContent(
             onSettingsClick = onSettingsClick,
         )
 
-        if (companionStageHeight > 1.dp) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clipToBounds(),
+        ) {
+            // Layer 1 (behind sheet): keeps fixed companion stage height so expanding/collapsing
+            // glides the sheet smoothly over Pica without compressing or clipping her corner sprite,
+            // and extends slightly behind the sheet's top curve so there is zero torso gap in Chat Mode.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(companionStageHeight)
+                    .height(companionBaseHeight + 48.dp)
                     .clipToBounds()
                     .padding(horizontal = DesignTokens.Spacing.s15)
                     .graphicsLayer {
                         scaleX = stageScale
                         scaleY = stageScale
                         alpha = stageAlpha
-                        transformOrigin = TransformOrigin(0.38f, 0.72f)
+                        transformOrigin = TransformOrigin(0.42f, 0.52f)
                     },
             ) {
                 companionSkin.Render(
                     expression = state.companionExpression,
                     mouthOpen = state.mouthOpen,
                     modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .offset(x = picaOffsetX, y = picaOffsetY + picaRevealOffsetY)
+                        .align(Alignment.TopStart)
+                        .offset(x = picaOffsetX, y = picaTop + picaRevealOffsetY)
                         .graphicsLayer {
                             scaleX = picaRevealScale
                             scaleY = picaRevealScale
@@ -574,14 +582,13 @@ private fun HomeAndChatUnifiedContent(
                         .width(bubbleWidth),
                 )
             }
-        }
 
-        // Overlapping rounded sheet with centered chevron & animated Search -> Chat reveal
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-        ) {
+            // Layer 2: Overlapping rounded sheet with centered chevron & animated Search -> Chat reveal
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = sheetTopY),
+            ) {
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1012,6 +1019,7 @@ private fun HomeAndChatUnifiedContent(
                     }
                 }
             }
+        }
         }
     }
 }
