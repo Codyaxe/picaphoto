@@ -514,12 +514,12 @@ private fun HomeAndChatUnifiedContent(
     val sheetTopY = companionBaseHeight * (1f - expandProgress)
 
     // Girl & speech bubble smoothly zoom together during Home <-> Chat & Expand/Collapse
-    val picaWidth = lerp(200.dp, 276.dp, chatProgress)
-    val picaHeight = lerp(211.dp, 292.dp, chatProgress)
-    val picaOffsetX = lerp((-18).dp, (-38).dp, chatProgress)
-    val picaTop = lerp(13.dp, 6.dp, chatProgress)
-    val bubbleWidth = lerp(196.dp, 184.dp, chatProgress)
-    val bubbleTopPad = lerp(8.dp, 62.dp, chatProgress)
+    val picaWidth = lerp(200.dp, 246.dp, chatProgress)
+    val picaHeight = lerp(211.dp, 260.dp, chatProgress)
+    val picaOffsetX = lerp((-18).dp, (-24).dp, chatProgress)
+    val picaTop = lerp(13.dp, 26.dp, chatProgress)
+    val bubbleWidth = lerp(196.dp, 176.dp, chatProgress)
+    val bubbleTopPad = lerp(8.dp, 24.dp, chatProgress)
     val stageScale = (1f - expandProgress * 0.14f).coerceIn(0.84f, 1f)
     val stageAlpha = (1f - expandProgress * 1.45f).coerceIn(0f, 1f)
 
