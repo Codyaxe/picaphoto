@@ -505,12 +505,12 @@ private fun HomeAndChatUnifiedContent(
     val sheetTopY = companionBaseHeight * (1f - expandProgress)
 
     // Girl & speech bubble smoothly zoom together during Home <-> Chat & Expand/Collapse
-    val picaWidth = lerp(200.dp, 320.dp, chatProgress)
-    val picaHeight = lerp(211.dp, 340.dp, chatProgress)
-    val picaOffsetX = lerp((-18).dp, (-70).dp, chatProgress)
-    val picaTop = lerp(13.dp, (-22).dp, chatProgress)
+    val picaWidth = lerp(200.dp, 276.dp, chatProgress)
+    val picaHeight = lerp(211.dp, 292.dp, chatProgress)
+    val picaOffsetX = lerp((-18).dp, (-38).dp, chatProgress)
+    val picaTop = lerp(13.dp, 6.dp, chatProgress)
     val bubbleWidth = lerp(196.dp, 184.dp, chatProgress)
-    val bubbleTopPad = lerp(8.dp, 68.dp, chatProgress)
+    val bubbleTopPad = lerp(8.dp, 62.dp, chatProgress)
     val stageScale = (1f - expandProgress * 0.14f).coerceIn(0.84f, 1f)
     val stageAlpha = (1f - expandProgress * 1.45f).coerceIn(0f, 1f)
 
@@ -534,8 +534,7 @@ private fun HomeAndChatUnifiedContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .clipToBounds(),
+                .weight(1f),
         ) {
             // Layer 1 (behind sheet): keeps fixed companion stage height so expanding/collapsing
             // glides the sheet smoothly over Pica without compressing or clipping her corner sprite,
@@ -544,7 +543,6 @@ private fun HomeAndChatUnifiedContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(companionBaseHeight + 48.dp)
-                    .clipToBounds()
                     .padding(horizontal = DesignTokens.Spacing.s15)
                     .graphicsLayer {
                         scaleX = stageScale
