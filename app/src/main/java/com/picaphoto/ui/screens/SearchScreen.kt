@@ -57,9 +57,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,6 +137,7 @@ fun SearchScreen(
     onOpenRecentSeeAll: () -> Unit,
     onRecycleBinClick: () -> Unit,
     onVaultClick: () -> Unit,
+    homeRevealToken: Int = 0,
     onMicBoundsChanged: (Rect) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -246,6 +249,7 @@ fun SearchScreen(
                     onPhotoClick = onPhotoClick,
                     onRecycleBinClick = onRecycleBinClick,
                     onVaultClick = onVaultClick,
+                    homeRevealToken = homeRevealToken,
                     onMicBoundsChanged = onMicBoundsChanged,
                     onSearchFieldBoundsChanged = { searchFieldBoundsInRoot = it },
                     hideSearchField = isExitingToAiPill || exitToAiPillAnim.value > 0.005f,
@@ -427,10 +431,36 @@ private fun HomeAndChatUnifiedContent(
     onPhotoClick: (Long) -> Unit,
     onRecycleBinClick: () -> Unit,
     onVaultClick: () -> Unit,
+    homeRevealToken: Int,
     onMicBoundsChanged: (Rect) -> Unit,
     onSearchFieldBoundsChanged: (Rect) -> Unit,
     hideSearchField: Boolean,
 ) {
+    val density = LocalDensity.current
+    var handledRevealToken by rememberSaveable { mutableIntStateOf(homeRevealToken) }
+    val homeRevealAnim = remember { Animatable(1f) }
+    LaunchedEffect(homeRevealToken) {
+        if (homeRevealToken > handledRevealToken && !state.isChatMode) {
+            homeRevealAnim.snapTo(0f)
+            handledRevealToken = homeRevealToken
+            homeRevealAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = 420,
+                    easing = DesignTokens.Motion.standardEasing,
+                ),
+            )
+        } else {
+            handledRevealToken = homeRevealToken
+        }
+    }
+    LaunchedEffect(state.isChatMode) {
+        if (state.isChatMode && homeRevealAnim.value < 1f) {
+            homeRevealAnim.snapTo(1f)
+        }
+    }
+    val revealProgress = if (homeRevealToken > handledRevealToken && !state.isChatMode) 0f else homeRevealAnim.value
+
     val chatProgressAnim = remember { Animatable(if (state.isChatMode) 1f else 0f) }
     LaunchedEffect(state.isChatMode, state.chatEntryFromAiPill) {
         if (state.isChatMode) {
@@ -484,6 +514,16 @@ private fun HomeAndChatUnifiedContent(
     val stageScale = (1f - expandProgress * 0.22f).coerceIn(0.75f, 1f)
     val stageAlpha = (1f - expandProgress * 1.35f).coerceIn(0f, 1f)
 
+    // After drawer closes back to Home, Pica + speech bubble emerge upward from behind the search+mic seam
+    val picaReveal = (revealProgress / 0.72f).coerceIn(0f, 1f)
+    val bubbleReveal = ((revealProgress - 0.14f) / 0.72f).coerceIn(0f, 1f)
+    val picaRevealOffsetY = lerp(92.dp, 0.dp, picaReveal)
+    val picaRevealScale = 0.76f + 0.24f * picaReveal
+    val picaRevealAlpha = (picaReveal * 1.4f).coerceIn(0f, 1f)
+    val bubbleRevealShiftPx = with(density) { 48.dp.toPx() * (1f - bubbleReveal) }
+    val bubbleRevealScale = 0.72f + 0.28f * bubbleReveal
+    val bubbleRevealAlpha = (bubbleReveal * 1.5f).coerceIn(0f, 1f)
+
     Column(modifier = Modifier.fillMaxSize()) {
         PicaTopHeaderBar(
             showAiSearchPill = false,
@@ -496,6 +536,7 @@ private fun HomeAndChatUnifiedContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(companionStageHeight)
+                    .clipToBounds()
                     .padding(horizontal = DesignTokens.Spacing.s15)
                     .graphicsLayer {
                         scaleX = stageScale
@@ -509,7 +550,13 @@ private fun HomeAndChatUnifiedContent(
                     mouthOpen = state.mouthOpen,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .offset(x = picaOffsetX, y = picaOffsetY)
+                        .offset(x = picaOffsetX, y = picaOffsetY + picaRevealOffsetY)
+                        .graphicsLayer {
+                            scaleX = picaRevealScale
+                            scaleY = picaRevealScale
+                            alpha = picaRevealAlpha
+                            transformOrigin = TransformOrigin(0.45f, 0.90f)
+                        }
                         .size(width = picaWidth, height = picaHeight),
                 )
                 PicaSpeechBubble(
@@ -517,6 +564,13 @@ private fun HomeAndChatUnifiedContent(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(top = bubbleTopPad)
+                        .graphicsLayer {
+                            translationY = bubbleRevealShiftPx
+                            scaleX = bubbleRevealScale
+                            scaleY = bubbleRevealScale
+                            alpha = bubbleRevealAlpha
+                            transformOrigin = TransformOrigin(0.20f, 0.90f)
+                        }
                         .width(bubbleWidth),
                 )
             }
@@ -552,93 +606,104 @@ private fun HomeAndChatUnifiedContent(
                     val chatBoxFullHeight = (searchEndTop - innerTop - DesignTokens.Spacing.xs).coerceAtLeast(1.dp)
                     val chatBoxRevealedHeight = (currentSearchTop - innerTop - DesignTokens.Spacing.xs).coerceAtLeast(0.dp)
 
-                    // 1. Home dashboard layer (moves down & fades out behind the moving search box)
+                    // 1. Home dashboard layer (moves down & fades out behind the moving search box,
+                    //    and unpacks downward from under the search+mic bar when returning from drawers)
                     val homeAlpha = (1f - chatProgress * 2.2f).coerceIn(0f, 1f)
                     if (homeAlpha > 0.01f) {
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(
-                                    top = currentSearchTop + DesignTokens.ComponentSize.searchBoxHeight + DesignTokens.Spacing.s10,
-                                    bottom = DesignTokens.Spacing.lg,
-                                )
-                                .verticalScroll(rememberScrollState())
-                                .graphicsLayer { alpha = homeAlpha },
-                            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                .padding(top = currentSearchTop + DesignTokens.ComponentSize.searchBoxHeight)
+                                .clipToBounds(),
                         ) {
-                            HomePermissionWarnings(state = state)
-
-                            // 2x3 Category Grid
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = DesignTokens.Spacing.s10),
-                                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                                ) {
-                                    CategoryTile(
-                                        label = stringResource(R.string.home_cat_people),
-                                        iconRes = AppIcons.Drawables.CatPeople,
-                                        onClick = onOpenPeople,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    CategoryTile(
-                                        label = stringResource(R.string.home_cat_places),
-                                        iconRes = AppIcons.Drawables.CatPlaces,
-                                        onClick = { onOpenPhotosCategory(PhotoCategoryFilter.PLACES) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = DesignTokens.Spacing.s10),
-                                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                                ) {
-                                    CategoryTile(
-                                        label = stringResource(R.string.home_cat_albums),
-                                        iconRes = AppIcons.Drawables.CatAlbums,
-                                        onClick = { onOpenPhotosCategory(PhotoCategoryFilter.ALBUMS) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    CategoryTile(
-                                        label = stringResource(R.string.home_cat_dates),
-                                        iconRes = AppIcons.Drawables.CatDates,
-                                        onClick = { onOpenPhotosCategory(PhotoCategoryFilter.DATES) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = DesignTokens.Spacing.s10),
-                                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                                ) {
-                                    CategoryTile(
-                                        label = stringResource(R.string.home_cat_gifs),
-                                        iconRes = AppIcons.Drawables.CatGifs,
-                                        onClick = { onOpenPhotosCategory(PhotoCategoryFilter.GIFS) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    CategoryTile(
-                                        label = stringResource(R.string.home_cat_videos),
-                                        iconRes = AppIcons.Drawables.CatVideos,
-                                        onClick = { onOpenPhotosCategory(PhotoCategoryFilter.VIDEOS) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-
-                            // Recent Photos carousel
                             Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(
+                                        top = DesignTokens.Spacing.s10,
+                                        bottom = DesignTokens.Spacing.lg,
+                                    )
+                                    .graphicsLayer { alpha = homeAlpha },
                                 verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
                             ) {
+                                HomePermissionWarnings(state = state)
+
+                                // 2x3 Category Grid ("surface buttons" emerge downward from search+mic area)
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .emergeFromSearch(revealProgress, 0.00f, 0.62f, with(density) { 34.dp.toPx() })
+                                            .padding(horizontal = DesignTokens.Spacing.s10),
+                                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                    ) {
+                                        CategoryTile(
+                                            label = stringResource(R.string.home_cat_people),
+                                            iconRes = AppIcons.Drawables.CatPeople,
+                                            onClick = onOpenPeople,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        CategoryTile(
+                                            label = stringResource(R.string.home_cat_places),
+                                            iconRes = AppIcons.Drawables.CatPlaces,
+                                            onClick = { onOpenPhotosCategory(PhotoCategoryFilter.PLACES) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .emergeFromSearch(revealProgress, 0.10f, 0.74f, with(density) { 44.dp.toPx() })
+                                            .padding(horizontal = DesignTokens.Spacing.s10),
+                                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                    ) {
+                                        CategoryTile(
+                                            label = stringResource(R.string.home_cat_albums),
+                                            iconRes = AppIcons.Drawables.CatAlbums,
+                                            onClick = { onOpenPhotosCategory(PhotoCategoryFilter.ALBUMS) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        CategoryTile(
+                                            label = stringResource(R.string.home_cat_dates),
+                                            iconRes = AppIcons.Drawables.CatDates,
+                                            onClick = { onOpenPhotosCategory(PhotoCategoryFilter.DATES) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .emergeFromSearch(revealProgress, 0.20f, 0.86f, with(density) { 54.dp.toPx() })
+                                            .padding(horizontal = DesignTokens.Spacing.s10),
+                                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                    ) {
+                                        CategoryTile(
+                                            label = stringResource(R.string.home_cat_gifs),
+                                            iconRes = AppIcons.Drawables.CatGifs,
+                                            onClick = { onOpenPhotosCategory(PhotoCategoryFilter.GIFS) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        CategoryTile(
+                                            label = stringResource(R.string.home_cat_videos),
+                                            iconRes = AppIcons.Drawables.CatVideos,
+                                            onClick = { onOpenPhotosCategory(PhotoCategoryFilter.VIDEOS) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+
+                                // Recent Photos carousel (emerges downward from search+mic area)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .emergeFromSearch(revealProgress, 0.28f, 0.95f, with(density) { 56.dp.toPx() })
+                                        .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+                                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -713,16 +778,29 @@ private fun HomeAndChatUnifiedContent(
                                 }
                             }
 
-                            UtilityMenuRow(
-                                iconRes = AppIcons.Drawables.RecycleBin,
-                                label = stringResource(R.string.home_recycle_bin),
-                                onClick = onRecycleBinClick,
-                            )
-                            UtilityMenuRow(
-                                iconRes = AppIcons.Drawables.Vault,
-                                label = stringResource(R.string.home_vault),
-                                onClick = onVaultClick,
-                            )
+                                UtilityMenuRow(
+                                    iconRes = AppIcons.Drawables.RecycleBin,
+                                    label = stringResource(R.string.home_recycle_bin),
+                                    onClick = onRecycleBinClick,
+                                    modifier = Modifier.emergeFromSearch(
+                                        revealProgress,
+                                        0.38f,
+                                        1.00f,
+                                        with(density) { 56.dp.toPx() },
+                                    ),
+                                )
+                                UtilityMenuRow(
+                                    iconRes = AppIcons.Drawables.Vault,
+                                    label = stringResource(R.string.home_vault),
+                                    onClick = onVaultClick,
+                                    modifier = Modifier.emergeFromSearch(
+                                        revealProgress,
+                                        0.42f,
+                                        1.00f,
+                                        with(density) { 56.dp.toPx() },
+                                    ),
+                                )
+                            }
                         }
                     }
 
@@ -968,14 +1046,33 @@ private fun CategoryTile(
     }
 }
 
+private fun Modifier.emergeFromSearch(
+    reveal: Float,
+    start: Float,
+    end: Float,
+    shiftPx: Float,
+): Modifier {
+    if (reveal >= 0.999f) return this
+    val t = ((reveal - start) / (end - start)).coerceIn(0f, 1f)
+    return graphicsLayer {
+        translationY = -shiftPx * (1f - t)
+        val scale = 0.90f + 0.10f * t
+        scaleX = scale
+        scaleY = scale
+        transformOrigin = TransformOrigin(0.5f, 0f)
+        alpha = (t * 1.5f).coerceIn(0f, 1f)
+    }
+}
+
 @Composable
 private fun UtilityMenuRow(
     @DrawableRes iconRes: Int,
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = DesignTokens.Spacing.s10)
             .height(DesignTokens.ComponentSize.utilityRowHeight)

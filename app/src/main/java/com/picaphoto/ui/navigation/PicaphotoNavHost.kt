@@ -131,6 +131,7 @@ fun PicaphotoApp(
 
     var permissionSnapshot by remember { mutableStateOf(PermissionChecker.readSnapshot(context)) }
     var drawerCloseRequestToken by remember { mutableIntStateOf(0) }
+    var homeRevealToken by remember { mutableIntStateOf(0) }
     var chatOriginRoute by rememberSaveable { mutableStateOf<String?>(null) }
     var returningFromAiChatToDrawer by remember { mutableStateOf(false) }
     var micBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
@@ -394,6 +395,7 @@ fun PicaphotoApp(
                             )
                         }
                     },
+                    homeRevealToken = homeRevealToken,
                     onMicBoundsChanged = { bounds -> micBoundsInRoot = bounds },
                 )
             }
@@ -422,7 +424,10 @@ fun PicaphotoApp(
                     onPhotoClick = { photoId ->
                         navController.navigate(Routes.viewer(photoId))
                     },
-                    onBack = { navigateHome() },
+                    onBack = {
+                        homeRevealToken++
+                        navigateHome()
+                    },
                     closeRequestToken = drawerCloseRequestToken,
                     fadeInFromWhiteOnOpen = returningFromAiChatToDrawer,
                     onConsumedWhiteEntry = { returningFromAiChatToDrawer = false },
@@ -486,7 +491,12 @@ fun PicaphotoApp(
                         navigateHome(resetToDashboard = false)
                     },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
-                    onBack = { navController.popBackStack() },
+                    onBack = {
+                        if (navController.previousBackStackEntry?.destination?.route == Routes.SEARCH) {
+                            homeRevealToken++
+                        }
+                        navController.popBackStack()
+                    },
                     closeRequestToken = drawerCloseRequestToken,
                     fadeInFromWhiteOnOpen = returningFromAiChatToDrawer,
                     onConsumedWhiteEntry = { returningFromAiChatToDrawer = false },
@@ -510,7 +520,12 @@ fun PicaphotoApp(
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onOpenIndexing = { navController.navigate(Routes.INDEXING) },
                     onToggleDebugPanel = settingsViewModel::toggleDebugPanel,
-                    onBack = { navController.popBackStack() },
+                    onBack = {
+                        if (navController.previousBackStackEntry?.destination?.route == Routes.SEARCH) {
+                            homeRevealToken++
+                        }
+                        navController.popBackStack()
+                    },
                 )
             }
 

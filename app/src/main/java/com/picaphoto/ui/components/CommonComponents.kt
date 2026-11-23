@@ -387,6 +387,41 @@ fun PicaCategoryDrawerSheet(
                     enterFieldContentAlpha,
                 )
 
+                // Unified Search+Mic morph: mic circle glides with the descending search field as one unit
+                val unitT = (1f - progress).coerceIn(0f, 1f)
+                val showUnitMic = chatMorph < 0.01f && unitT > 0.08f
+                if (showUnitMic) {
+                    val micSize = lerp(pillHeight, DesignTokens.ComponentSize.micButton, unitT)
+                    val micX = lerp(
+                        pillLeft + pillWidth - pillHeight,
+                        homeSearchLeft + homeSearchWidth + DesignTokens.Spacing.s10,
+                        unitT,
+                    )
+                    val micY = morphY + (morphHeight - micSize) / 2f
+                    val micAlpha = ((unitT - 0.08f) / 0.42f).coerceIn(0f, 1f)
+                    if (micAlpha > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .statusBarsPadding()
+                                .offset(x = micX, y = micY)
+                                .size(micSize)
+                                .graphicsLayer { alpha = micAlpha }
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.MicWhite),
+                                contentDescription = null,
+                                modifier = Modifier.size(
+                                    width = lerp(10.dp, 18.dp, unitT),
+                                    height = lerp(16.dp, DesignTokens.IconSize.mic, unitT),
+                                ),
+                            )
+                        }
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .statusBarsPadding()
