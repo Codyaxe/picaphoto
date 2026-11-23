@@ -44,7 +44,20 @@
      export ANDROID_HOME=/path/to/Android/Sdk
      ./gradlew testDebugUnitTest assembleDebug
      ```
-2. Build the R8-minified release APK: `./gradlew assembleRelease`
+2. Build the signed, R8-minified **Release APK** (`app/build/outputs/apk/release/app-release.apk`, requires `signing.properties` + keystore):
+   - **PowerShell (Windows)**:
+     ```powershell
+     $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
+     $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+     .\gradlew.bat assembleRelease --no-daemon
+     ```
+   - **Bash (macOS / Linux)**:
+     ```bash
+     export JAVA_HOME=/path/to/jdk-17
+     export ANDROID_HOME=/path/to/Android/Sdk
+     ./gradlew assembleRelease --no-daemon
+     ```
+   *(Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`)*
 3. Run the instrumented Room test on an emulator or device: `./gradlew connectedDebugAndroidTest`
 
 ### 4. Install & Run on Phone or Emulator
