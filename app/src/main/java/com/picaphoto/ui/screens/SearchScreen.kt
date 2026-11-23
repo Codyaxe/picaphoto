@@ -70,6 +70,7 @@ import com.picaphoto.ui.components.PicaSpeechBubble
 import com.picaphoto.ui.components.PicaTopHeaderBar
 import com.picaphoto.ui.components.SquarePhotoTile
 import com.picaphoto.ui.components.StatusBanner
+import com.picaphoto.ui.components.rememberAnimatedAiBrush
 import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
@@ -585,7 +586,7 @@ private fun ChatModeContent(
                         Text(
                             text = stringResource(R.string.chat_title),
                             style = MaterialTheme.typography.titleLarge.copy(
-                                brush = PicaphotoTheme.extendedColors.aiBrush,
+                                brush = rememberAnimatedAiBrush(),
                             ),
                         )
                         IconButton(onClick = onBackToHome) {

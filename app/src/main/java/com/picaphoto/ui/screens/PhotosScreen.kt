@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,8 +35,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.picaphoto.R
 import com.picaphoto.ui.components.EmptyStateCard
-import com.picaphoto.ui.components.PicaCherryBackdrop
-import com.picaphoto.ui.components.PicaTopHeaderBar
+import com.picaphoto.ui.components.PicaCategoryDrawerSheet
 import com.picaphoto.ui.components.SquarePhotoTile
 import com.picaphoto.ui.components.StatusBanner
 import com.picaphoto.ui.design.AppIcons
@@ -76,163 +74,141 @@ fun PhotosScreen(
         else -> stringResource(R.string.photos_all_title)
     }
 
-    PicaCherryBackdrop(modifier = modifier) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            PicaTopHeaderBar(
-                showAiSearchPill = true,
-                onAiSearchPillClick = onAiSearchPillClick,
-                onSettingsClick = onSettingsClick,
-            )
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                shape = RoundedCornerShape(
-                    topStart = DesignTokens.Radii.sheet,
-                    topEnd = DesignTokens.Radii.sheet,
-                ),
-                color = MaterialTheme.colorScheme.background,
-            ) {
-                Column(
+    PicaCategoryDrawerSheet(
+        onAiSearchPillClick = onAiSearchPillClick,
+        onSettingsClick = onSettingsClick,
+        drawerKey = state.category,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+        ) {
+            if (activeAlbum != null) {
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                    contentDescription = stringResource(R.string.action_back),
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = DesignTokens.Spacing.s15)
-                        .padding(horizontal = DesignTokens.Spacing.s15),
+                        .size(width = 18.dp, height = 16.dp)
+                        .clickable { onSelectAlbum(null) },
+                )
+            }
+            Text(
+                text = headerTitle,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.Filter),
+                    contentDescription = stringResource(R.string.photos_filter_cd),
+                    modifier = Modifier
+                        .size(DesignTokens.IconSize.organizer)
+                        .clickable(onClick = onTogglePlaceFilter),
+                )
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.Sort),
+                    contentDescription = stringResource(R.string.photos_sort_cd),
+                    modifier = Modifier
+                        .size(DesignTokens.IconSize.organizer)
+                        .clickable(onClick = onToggleSortOrder),
+                )
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.ViewGrid),
+                    contentDescription = stringResource(R.string.photos_grid_cd),
+                    modifier = Modifier
+                        .size(DesignTokens.IconSize.organizer)
+                        .clickable(onClick = onCycleGridColumns),
+                )
+            }
+        }
+
+        if (!state.hasMediaLocation && state.category == PhotoCategoryFilter.PLACES) {
+            StatusBanner(
+                icon = AppIcons.LocationOff,
+                text = stringResource(R.string.search_location_disabled_banner),
+                modifier = Modifier.padding(horizontal = DesignTokens.Spacing.s15),
+            )
+        }
+
+        when {
+            isAlbumsOverview -> {
+                AlbumsGridContent(
+                    albums = state.albums,
+                    onSelectAlbum = { album -> onSelectAlbum(album.id) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            activeAlbum != null -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(state.gridColumns),
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
                     verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    contentPadding = PaddingValues(
+                        start = DesignTokens.Spacing.s15,
+                        end = DesignTokens.Spacing.s15,
+                        bottom = DesignTokens.Spacing.lg,
+                    ),
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                    ) {
-                        if (activeAlbum != null) {
-                            Image(
-                                painter = painterResource(id = AppIcons.Drawables.BackArrow),
-                                contentDescription = stringResource(R.string.action_back),
-                                modifier = Modifier
-                                    .size(width = 18.dp, height = 16.dp)
-                                    .clickable { onSelectAlbum(null) },
-                            )
-                        }
-                        Text(
-                            text = headerTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.weight(1f),
+                    items(activeAlbum.photos, key = { it.id }) { photo ->
+                        SquarePhotoTile(
+                            photo = photo,
+                            onClick = { onPhotoClick(photo.id) },
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                            verticalAlignment = Alignment.CenterVertically,
+                    }
+                }
+            }
+            state.sections.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EmptyStateCard(
+                        icon = AppIcons.PhotoLibrary,
+                        title = stringResource(R.string.photos_empty_title),
+                        body = stringResource(R.string.photos_empty_body),
+                    )
+                }
+            }
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(state.gridColumns),
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    contentPadding = PaddingValues(
+                        start = DesignTokens.Spacing.s15,
+                        end = DesignTokens.Spacing.s15,
+                        bottom = DesignTokens.Spacing.lg,
+                    ),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    for (section in state.sections) {
+                        item(
+                            key = "header_${section.label}",
+                            span = { GridItemSpan(state.gridColumns) },
                         ) {
-                            Image(
-                                painter = painterResource(id = AppIcons.Drawables.Filter),
-                                contentDescription = stringResource(R.string.photos_filter_cd),
-                                modifier = Modifier
-                                    .size(DesignTokens.IconSize.organizer)
-                                    .clickable(onClick = onTogglePlaceFilter),
-                            )
-                            Image(
-                                painter = painterResource(id = AppIcons.Drawables.Sort),
-                                contentDescription = stringResource(R.string.photos_sort_cd),
-                                modifier = Modifier
-                                    .size(DesignTokens.IconSize.organizer)
-                                    .clickable(onClick = onToggleSortOrder),
-                            )
-                            Image(
-                                painter = painterResource(id = AppIcons.Drawables.ViewGrid),
-                                contentDescription = stringResource(R.string.photos_grid_cd),
-                                modifier = Modifier
-                                    .size(DesignTokens.IconSize.organizer)
-                                    .clickable(onClick = onCycleGridColumns),
+                            Text(
+                                text = section.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(top = DesignTokens.Spacing.xs),
                             )
                         }
-                    }
-
-                    if (!state.hasMediaLocation && state.category == PhotoCategoryFilter.PLACES) {
-                        StatusBanner(
-                            icon = AppIcons.LocationOff,
-                            text = stringResource(R.string.search_location_disabled_banner),
-                            modifier = Modifier.padding(horizontal = DesignTokens.Spacing.s15),
-                        )
-                    }
-
-                    when {
-                        isAlbumsOverview -> {
-                            AlbumsGridContent(
-                                albums = state.albums,
-                                onSelectAlbum = { album -> onSelectAlbum(album.id) },
-                                modifier = Modifier.weight(1f),
+                        items(section.photos, key = { it.id }) { photo ->
+                            SquarePhotoTile(
+                                photo = photo,
+                                onClick = { onPhotoClick(photo.id) },
                             )
-                        }
-                        activeAlbum != null -> {
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(state.gridColumns),
-                                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                                contentPadding = PaddingValues(
-                                    start = DesignTokens.Spacing.s15,
-                                    end = DesignTokens.Spacing.s15,
-                                    bottom = DesignTokens.Spacing.lg,
-                                ),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                items(activeAlbum.photos, key = { it.id }) { photo ->
-                                    SquarePhotoTile(
-                                        photo = photo,
-                                        onClick = { onPhotoClick(photo.id) },
-                                    )
-                                }
-                            }
-                        }
-                        state.sections.isEmpty() -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                EmptyStateCard(
-                                    icon = AppIcons.PhotoLibrary,
-                                    title = stringResource(R.string.photos_empty_title),
-                                    body = stringResource(R.string.photos_empty_body),
-                                )
-                            }
-                        }
-                        else -> {
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(state.gridColumns),
-                                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                                contentPadding = PaddingValues(
-                                    start = DesignTokens.Spacing.s15,
-                                    end = DesignTokens.Spacing.s15,
-                                    bottom = DesignTokens.Spacing.lg,
-                                ),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                for (section in state.sections) {
-                                    item(
-                                        key = "header_${section.label}",
-                                        span = { GridItemSpan(state.gridColumns) },
-                                    ) {
-                                        Text(
-                                            text = section.label,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                            modifier = Modifier.padding(top = DesignTokens.Spacing.xs),
-                                        )
-                                    }
-                                    items(section.photos, key = { it.id }) { photo ->
-                                        SquarePhotoTile(
-                                            photo = photo,
-                                            onClick = { onPhotoClick(photo.id) },
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }

@@ -6,6 +6,9 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -90,10 +93,10 @@ fun PicaphotoApp(
 
     val searchUiState by searchViewModel.state.collectAsStateWithLifecycle()
 
-    val showBottomBar = currentRoute in setOf(Routes.SEARCH, Routes.PHOTOS, Routes.CAMERA) &&
+    val showBottomBar = currentRoute in setOf(Routes.SEARCH, Routes.PHOTOS, Routes.PEOPLE, Routes.CAMERA) &&
         !searchUiState.isListening
     val selectedTab: PicaNavTab? = when (currentRoute) {
-        Routes.PHOTOS -> PicaNavTab.PHOTOS
+        Routes.PHOTOS, Routes.PEOPLE -> PicaNavTab.PHOTOS
         Routes.CAMERA -> PicaNavTab.CAMERA
         Routes.SEARCH -> if (searchUiState.isViewingAllResults) null else PicaNavTab.HOME
         else -> null
@@ -275,7 +278,13 @@ fun PicaphotoApp(
                 )
             }
 
-            composable(Routes.PHOTOS) {
+            composable(
+                route = Routes.PHOTOS,
+                enterTransition = { fadeIn(tween(120)) },
+                exitTransition = { fadeOut(tween(120)) },
+                popEnterTransition = { fadeIn(tween(120)) },
+                popExitTransition = { fadeOut(tween(140)) },
+            ) {
                 val photosState by photosViewModel.state.collectAsStateWithLifecycle()
                 PhotosScreen(
                     state = photosState,
@@ -322,7 +331,13 @@ fun PicaphotoApp(
                 )
             }
 
-            composable(Routes.PEOPLE) {
+            composable(
+                route = Routes.PEOPLE,
+                enterTransition = { fadeIn(tween(120)) },
+                exitTransition = { fadeOut(tween(120)) },
+                popEnterTransition = { fadeIn(tween(120)) },
+                popExitTransition = { fadeOut(tween(140)) },
+            ) {
                 val uiState by peopleViewModel.state.collectAsStateWithLifecycle()
                 PeopleScreen(
                     state = uiState,
@@ -332,6 +347,11 @@ fun PicaphotoApp(
                     onDismissSplit = peopleViewModel::dismissSplitDialog,
                     onSplitFaceOut = peopleViewModel::splitFaceOut,
                     onDeleteAllFaceData = peopleViewModel::deleteAllFaceData,
+                    onAiSearchPillClick = {
+                        searchViewModel.openChatMode()
+                        navigateTopTab(Routes.SEARCH)
+                    },
+                    onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                     onBack = { navController.popBackStack() },
                 )
             }

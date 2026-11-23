@@ -251,6 +251,7 @@ object DesignTokens {
     object Motion {
         const val fastMs: Int = 150
         const val normalMs: Int = 280
+        const val drawerSlideMs: Int = 360
         const val slowMs: Int = 450
         const val bobCycleMs: Int = 2600
         const val blinkCycleMs: Int = 3800

@@ -1,6 +1,17 @@
 package com.picaphoto.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -34,15 +46,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +74,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.picaphoto.R
@@ -95,12 +119,120 @@ fun PicaCherryBackdrop(
 }
 
 @Composable
+fun rememberAnimatedAiBrush(
+    periodDp: Dp = 160.dp,
+    durationMs: Int = 2400,
+): Brush {
+    val periodPx = with(LocalDensity.current) { periodDp.toPx().coerceAtLeast(1f) }
+    val transition = rememberInfiniteTransition(label = "ai_gradient")
+    val shift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = periodPx,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = durationMs, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "ai_gradient_shift",
+    )
+    return Brush.linearGradient(
+        colors = listOf(
+            Color(0xFFED3BAC),
+            Color(0xFF7127CF),
+            Color(0xFFED3BAC),
+        ),
+        start = Offset(shift, 0f),
+        end = Offset(shift + periodPx, 0f),
+        tileMode = TileMode.Repeated,
+    )
+}
+
+/**
+ * Shared scaffold for category drawers (People, Places, Albums, Dates, GIFs, Videos):
+ * keeps the cherry header anchored while the rounded sheet slides up smoothly like a drawer.
+ */
+@Composable
+fun PicaCategoryDrawerSheet(
+    onAiSearchPillClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    drawerKey: Any? = Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var drawerVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(drawerKey) {
+        drawerVisible = false
+        withFrameNanos { }
+        drawerVisible = true
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { drawerVisible = false }
+    }
+
+    PicaCherryBackdrop(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            PicaTopHeaderBar(
+                showAiSearchPill = true,
+                onAiSearchPillClick = onAiSearchPillClick,
+                onSettingsClick = onSettingsClick,
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = drawerVisible,
+                    enter = slideInVertically(
+                        initialOffsetY = { fullHeight -> fullHeight },
+                        animationSpec = tween(
+                            durationMillis = DesignTokens.Motion.drawerSlideMs,
+                            easing = DesignTokens.Motion.standardEasing,
+                        ),
+                    ) + fadeIn(tween(DesignTokens.Motion.fastMs)),
+                    exit = slideOutVertically(
+                        targetOffsetY = { fullHeight -> fullHeight },
+                        animationSpec = tween(
+                            durationMillis = DesignTokens.Motion.normalMs,
+                            easing = DesignTokens.Motion.standardEasing,
+                        ),
+                    ) + fadeOut(tween(DesignTokens.Motion.fastMs)),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(
+                            topStart = DesignTokens.Radii.sheet,
+                            topEnd = DesignTokens.Radii.sheet,
+                        ),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = DesignTokens.Spacing.s15)
+                                .padding(horizontal = DesignTokens.Spacing.s15),
+                            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                            content = content,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun PicaTopHeaderBar(
     showAiSearchPill: Boolean,
     onAiSearchPillClick: () -> Unit,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val animatedAiBrush = if (showAiSearchPill) rememberAnimatedAiBrush() else null
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -116,12 +248,12 @@ fun PicaTopHeaderBar(
             color = MaterialTheme.colorScheme.background,
         )
 
-        if (showAiSearchPill) {
+        if (showAiSearchPill && animatedAiBrush != null) {
             Row(
                 modifier = Modifier
                     .height(DesignTokens.ComponentSize.aiPillHeight)
                     .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
-                    .background(PicaphotoTheme.extendedColors.aiBrush)
+                    .background(animatedAiBrush)
                     .clickable(onClick = onAiSearchPillClick)
                     .padding(horizontal = DesignTokens.Spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
