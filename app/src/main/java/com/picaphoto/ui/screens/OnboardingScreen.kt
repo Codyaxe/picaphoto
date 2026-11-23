@@ -1,9 +1,11 @@
 package com.picaphoto.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,8 +55,6 @@ import com.picaphoto.domain.PhotoAccessLevel
 import com.picaphoto.ui.companion.CompanionSkin
 import com.picaphoto.ui.companion.MockupCompanionSkin
 import com.picaphoto.ui.components.PermissionStatusPill
-import com.picaphoto.ui.components.PicaCategoryDrawerSheet
-import com.picaphoto.ui.components.PicaDrawerSectionSurface
 import com.picaphoto.ui.components.PicaPillActionButton
 import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
@@ -190,18 +190,34 @@ fun PermissionsDrawerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    PicaCategoryDrawerSheet(
-        onCloseDrawer = onBack,
-        showMorphingAiPill = false,
-        showSettingsIcon = false,
-        modifier = modifier,
+    val pageColor = if (isSystemInDarkTheme()) {
+        MaterialTheme.colorScheme.background
+    } else {
+        DesignTokens.LightColors.pureWhite
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(pageColor)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
     ) {
+        // Full-page Settings child top bar with Back button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+                .padding(horizontal = DesignTokens.Spacing.s20, vertical = DesignTokens.Spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg),
         ) {
+            Image(
+                painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                contentDescription = stringResource(R.string.action_back),
+                modifier = Modifier
+                    .size(width = 22.dp, height = 22.dp)
+                    .clickable(onClick = onBack),
+            )
             Text(
                 text = stringResource(R.string.settings_privacy_permissions),
                 style = MaterialTheme.typography.titleLarge,
@@ -215,7 +231,7 @@ fun PermissionsDrawerScreen(
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = DesignTokens.Spacing.s10)
+                .padding(horizontal = DesignTokens.Spacing.s20)
                 .padding(bottom = DesignTokens.Spacing.xl),
             verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
         ) {
@@ -363,51 +379,68 @@ private fun PermissionExplanationCard(
     onAction: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    PicaDrawerSectionSurface {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+    val cardColor = if (isSystemInDarkTheme()) {
+        MaterialTheme.colorScheme.surfaceVariant
+    } else {
+        DesignTokens.LightColors.pureWhite
+    }
+    androidx.compose.material3.Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(DesignTokens.Radii.md),
+        color = cardColor,
+        border = BorderStroke(DesignTokens.ComponentSize.borderThin, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(DesignTokens.Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(DesignTokens.IconSize.md),
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            PermissionStatusPill(
-                label = statusLabel,
-                isGranted = isGranted,
-                isPartial = isPartial,
-            )
-        }
-
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        if (!isGranted) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
             ) {
-                PicaPillActionButton(
-                    text = actionLabel,
-                    onClick = onAction,
-                    isPrimary = false,
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(DesignTokens.IconSize.md),
                 )
-                if (showSkip) {
-                    TextButton(onClick = onSkip) {
-                        Text(text = stringResource(R.string.action_skip))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                PermissionStatusPill(
+                    label = statusLabel,
+                    isGranted = isGranted,
+                    isPartial = isPartial,
+                )
+            }
+
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (!isGranted) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PicaPillActionButton(
+                        text = actionLabel,
+                        onClick = onAction,
+                        isPrimary = true,
+                    )
+                    if (showSkip) {
+                        TextButton(onClick = onSkip) {
+                            Text(text = stringResource(R.string.action_skip))
+                        }
                     }
                 }
             }

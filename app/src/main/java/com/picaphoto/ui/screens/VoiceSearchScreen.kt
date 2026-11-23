@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -199,18 +199,19 @@ fun VoiceSearchScreen(
             }
         }
 
-        // Bottom "× Cancel" gradient pill
+        // Bottom "× Cancel" pill without harsh dark-backdrop shadow
         Box(
             modifier = Modifier
                 .padding(bottom = 52.dp)
-                .width(DesignTokens.ComponentSize.onboardingCtaWidth)
-                .height(DesignTokens.ComponentSize.onboardingCtaHeight)
-                .shadow(
-                    elevation = DesignTokens.Elevation.cta,
-                    shape = RoundedCornerShape(DesignTokens.Radii.cta),
-                )
+                .width(204.dp)
+                .height(56.dp)
                 .clip(RoundedCornerShape(DesignTokens.Radii.cta))
                 .background(PicaphotoTheme.extendedColors.buttonBrush)
+                .border(
+                    width = DesignTokens.ComponentSize.borderThin,
+                    color = DesignTokens.LightColors.strokeLight,
+                    shape = RoundedCornerShape(DesignTokens.Radii.cta),
+                )
                 .clickable(onClick = onCancel),
             contentAlignment = Alignment.Center,
         ) {
@@ -221,11 +222,11 @@ fun VoiceSearchScreen(
                 Image(
                     painter = painterResource(id = AppIcons.Drawables.CancelX),
                     contentDescription = null,
-                    modifier = Modifier.size(12.dp),
+                    modifier = Modifier.size(13.dp),
                 )
                 Text(
                     text = stringResource(R.string.action_cancel),
-                    style = DesignTokens.CtaLabelStyle,
+                    style = MaterialTheme.typography.titleMedium,
                     color = DesignTokens.LightColors.pureWhite,
                 )
             }

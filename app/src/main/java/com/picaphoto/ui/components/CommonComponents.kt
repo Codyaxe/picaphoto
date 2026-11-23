@@ -47,8 +47,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -162,26 +165,37 @@ fun PicaCategoryDrawerSheet(
     closeRequestToken: Int = 0,
     showMorphingAiPill: Boolean = true,
     showSettingsIcon: Boolean = true,
+    skipReplayOnReturn: Boolean = false,
+    sheetColor: Color = MaterialTheme.colorScheme.background,
     modifier: Modifier = Modifier,
     drawerKey: Any? = Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val drawerProgress = remember { Animatable(0f) }
+    var hasPlayedOpen by rememberSaveable(drawerKey) { mutableStateOf(false) }
+    val shouldAnimateEnter = remember(drawerKey) { !(skipReplayOnReturn && hasPlayedOpen) }
+    val drawerProgress = remember(drawerKey) {
+        Animatable(if (shouldAnimateEnter) 0f else 1f)
+    }
     val scope = rememberCoroutineScope()
     val animatedAiBrush = rememberAnimatedAiBrush()
     val initialCloseToken = remember(drawerKey) { closeRequestToken }
-    val isClosingState = remember { androidx.compose.runtime.mutableStateOf(false) }
+    val isClosingState = remember { mutableStateOf(false) }
 
     LaunchedEffect(drawerKey) {
         isClosingState.value = false
-        drawerProgress.snapTo(0f)
-        drawerProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(
-                durationMillis = DesignTokens.Motion.drawerSlideMs,
-                easing = DesignTokens.Motion.standardEasing,
-            ),
-        )
+        if (shouldAnimateEnter) {
+            hasPlayedOpen = true
+            drawerProgress.snapTo(0f)
+            drawerProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = DesignTokens.Motion.drawerSlideMs,
+                    easing = DesignTokens.Motion.standardEasing,
+                ),
+            )
+        } else {
+            drawerProgress.snapTo(1f)
+        }
     }
 
     val closeWithAnimation: () -> Unit = {
@@ -257,7 +271,7 @@ fun PicaCategoryDrawerSheet(
                                 topStart = DesignTokens.Radii.sheet,
                                 topEnd = DesignTokens.Radii.sheet,
                             ),
-                            color = MaterialTheme.colorScheme.background,
+                            color = sheetColor,
                         ) {
                             Column(
                                 modifier = Modifier
@@ -592,73 +606,81 @@ fun PicaSearchInputRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .height(DesignTokens.ComponentSize.searchBoxHeight)
                 .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .then(
-                    if (onFieldFocusedOrTapped != null) {
-                        Modifier.clickable(onClick = onFieldFocusedOrTapped)
-                    } else {
-                        Modifier
-                    },
-                )
-                .padding(horizontal = DesignTokens.Spacing.s10),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
-            Box(
-                modifier = Modifier.width(40.dp),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = DesignTokens.Spacing.s10),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
             ) {
-                Image(
-                    painter = painterResource(id = AppIcons.Drawables.SearchPurple),
-                    contentDescription = null,
-                    modifier = Modifier.size(DesignTokens.IconSize.search),
-                )
-            }
-
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            if (query.isNotEmpty()) {
-                IconButton(
-                    onClick = onClear,
-                    modifier = Modifier.size(DesignTokens.IconSize.md),
+                Box(
+                    modifier = Modifier.width(40.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = AppIcons.Close,
-                        contentDescription = stringResource(R.string.search_clear_cd),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(DesignTokens.IconSize.sm),
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.SearchPurple),
+                        contentDescription = null,
+                        modifier = Modifier.size(DesignTokens.IconSize.search),
                     )
                 }
+
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        enabled = onFieldFocusedOrTapped == null,
+                        readOnly = onFieldFocusedOrTapped != null,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (query.isNotEmpty()) {
+                    IconButton(
+                        onClick = onClear,
+                        modifier = Modifier.size(DesignTokens.IconSize.md),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Close,
+                            contentDescription = stringResource(R.string.search_clear_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(DesignTokens.IconSize.sm),
+                        )
+                    }
+                }
+            }
+
+            if (onFieldFocusedOrTapped != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(onClick = onFieldFocusedOrTapped),
+                )
             }
         }
 
@@ -678,9 +700,14 @@ fun PicaSearchInputRow(
                     if (micEnabled) {
                         detectTapGestures(
                             onPress = {
+                                val pressStartMs = System.currentTimeMillis()
                                 onPressMic()
-                                tryAwaitRelease()
-                                onReleaseMic()
+                                val released = tryAwaitRelease()
+                                val heldMs = System.currentTimeMillis() - pressStartMs
+                                // Short tap opens VoiceSearch and stays listening; hold >= 350ms acts as push-to-talk
+                                if (released && heldMs >= 350L) {
+                                    onReleaseMic()
+                                }
                             },
                         )
                     }

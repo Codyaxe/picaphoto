@@ -9,6 +9,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -290,72 +291,85 @@ object DesignTokens {
         lineHeight = 28.sp,
     )
 
+    private val tightTextPlatformStyle = PlatformTextStyle(includeFontPadding = false)
+
     val AppTypography = Typography(
         headlineMedium = TextStyle(
             fontFamily = GothamRounded,
             fontWeight = FontWeight.Bold,
             fontSize = 24.sp,
-            lineHeight = 32.sp,
+            lineHeight = 30.sp,
+            platformStyle = tightTextPlatformStyle,
         ),
         headlineSmall = TextStyle(
             fontFamily = GothamRounded,
             fontWeight = FontWeight.Medium,
             fontSize = 20.sp,
-            lineHeight = 28.sp,
+            lineHeight = 26.sp,
+            platformStyle = tightTextPlatformStyle,
         ),
         titleLarge = TextStyle(
             fontFamily = GothamRounded,
             fontWeight = FontWeight.Medium,
             fontSize = 18.sp,
-            lineHeight = 24.sp,
+            lineHeight = 22.sp,
+            platformStyle = tightTextPlatformStyle,
         ),
         titleMedium = TextStyle(
             fontFamily = GothamRounded,
             fontWeight = FontWeight.Medium,
             fontSize = 16.sp,
-            lineHeight = 24.sp,
+            lineHeight = 20.sp,
+            platformStyle = tightTextPlatformStyle,
         ),
         titleSmall = TextStyle(
             fontFamily = GothamRounded,
             fontWeight = FontWeight.Medium,
             fontSize = 14.sp,
-            lineHeight = 20.sp,
+            lineHeight = 18.sp,
+            platformStyle = tightTextPlatformStyle,
         ),
         bodyLarge = TextStyle(
             fontFamily = GothamRounded,
             fontWeight = FontWeight.Normal,
             fontSize = 16.sp,
-            lineHeight = 24.sp,
+            lineHeight = 21.sp,
+            platformStyle = tightTextPlatformStyle,
         ),
         bodyMedium = TextStyle(
             fontFamily = GothamRounded,
             fontWeight = FontWeight.Normal,
             fontSize = 14.sp,
-            lineHeight = 20.sp,
+            lineHeight = 18.sp,
+            platformStyle = tightTextPlatformStyle,
         ),
         bodySmall = TextStyle(
             fontFamily = GothamRounded,
             fontWeight = FontWeight.Normal,
             fontSize = 12.sp,
-            lineHeight = 18.sp,
+            lineHeight = 15.sp,
+            platformStyle = tightTextPlatformStyle,
         ),
         labelLarge = TextStyle(
             fontFamily = GothamRounded,
             fontWeight = FontWeight.Medium,
             fontSize = 14.sp,
-            lineHeight = 20.sp,
+            lineHeight = 18.sp,
+            platformStyle = tightTextPlatformStyle,
         ),
         labelMedium = TextStyle(
             fontFamily = GothamRounded,
             fontWeight = FontWeight.Medium,
             fontSize = 13.sp,
-            lineHeight = 18.sp,
+            lineHeight = 16.sp,
+            platformStyle = tightTextPlatformStyle,
         ),
         labelSmall = TextStyle(
             fontFamily = GothamRounded,
             fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
-            lineHeight = 16.sp,
+            lineHeight = 15.sp,
+            platformStyle = tightTextPlatformStyle,
         ),
     )
 }

@@ -1,9 +1,17 @@
 package com.picaphoto.ui.screens
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -78,6 +87,12 @@ import com.picaphoto.ui.viewmodel.ChatMessage
 import com.picaphoto.ui.viewmodel.PhotoCategoryFilter
 import com.picaphoto.ui.viewmodel.SearchResultSort
 import com.picaphoto.ui.viewmodel.SearchUiState
+
+private enum class SearchModeSurface {
+    HOME,
+    CHAT,
+    SEE_ALL,
+}
 
 /**
  * Implements the Figma Home (9:54), Chat Mode (37:870), Expanded Chat Mode (44:1359),
@@ -113,65 +128,166 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
 ) {
     var editingTranscript by remember { mutableStateOf(false) }
+    var lastChatFromAiPill by remember { mutableStateOf(false) }
+    if (state.isChatMode) {
+        lastChatFromAiPill = state.chatEntryFromAiPill
+    }
+    val activeSurface = when {
+        state.isViewingAllResults -> SearchModeSurface.SEE_ALL
+        state.isChatMode -> SearchModeSurface.CHAT
+        else -> SearchModeSurface.HOME
+    }
 
     PicaCherryBackdrop(modifier = modifier) {
-        when {
-            state.isListening -> {
-                VoiceSearchScreen(
-                    partialTranscript = state.voiceTranscript,
-                    micAmplitude = state.mouthOpen,
-                    onStopAndSearch = onStopPushToTalk,
-                    onCancel = onCancelPushToTalk,
-                )
+        AnimatedContent(
+            targetState = activeSurface,
+            transitionSpec = {
+                when {
+                    initialState == SearchModeSurface.HOME && targetState == SearchModeSurface.CHAT -> {
+                        (slideInVertically(
+                            initialOffsetY = { it / 4 },
+                            animationSpec = tween(
+                                durationMillis = DesignTokens.Motion.drawerSlideMs,
+                                easing = DesignTokens.Motion.standardEasing,
+                            ),
+                        ) + fadeIn(tween(DesignTokens.Motion.normalMs))) togetherWith
+                            (slideOutVertically(
+                                targetOffsetY = { -it / 10 },
+                                animationSpec = tween(
+                                    durationMillis = DesignTokens.Motion.normalMs,
+                                    easing = DesignTokens.Motion.standardEasing,
+                                ),
+                            ) + fadeOut(tween(DesignTokens.Motion.fastMs)))
+                    }
+                    initialState == SearchModeSurface.CHAT && targetState == SearchModeSurface.HOME && lastChatFromAiPill -> {
+                        fadeIn(tween(DesignTokens.Motion.normalMs)) togetherWith
+                            (scaleOut(
+                                targetScale = 0.86f,
+                                transformOrigin = TransformOrigin(0.5f, 0.05f),
+                                animationSpec = tween(
+                                    durationMillis = DesignTokens.Motion.normalMs,
+                                    easing = DesignTokens.Motion.standardEasing,
+                                ),
+                            ) + slideOutVertically(
+                                targetOffsetY = { -it / 6 },
+                                animationSpec = tween(
+                                    durationMillis = DesignTokens.Motion.normalMs,
+                                    easing = DesignTokens.Motion.standardEasing,
+                                ),
+                            ) + fadeOut(tween(DesignTokens.Motion.fastMs)))
+                    }
+                    initialState == SearchModeSurface.CHAT && targetState == SearchModeSurface.HOME -> {
+                        (slideInVertically(
+                            initialOffsetY = { -it / 10 },
+                            animationSpec = tween(
+                                durationMillis = DesignTokens.Motion.normalMs,
+                                easing = DesignTokens.Motion.standardEasing,
+                            ),
+                        ) + fadeIn(tween(DesignTokens.Motion.normalMs))) togetherWith
+                            (slideOutVertically(
+                                targetOffsetY = { it / 4 },
+                                animationSpec = tween(
+                                    durationMillis = DesignTokens.Motion.normalMs,
+                                    easing = DesignTokens.Motion.standardEasing,
+                                ),
+                            ) + fadeOut(tween(DesignTokens.Motion.fastMs)))
+                    }
+                    targetState == SearchModeSurface.SEE_ALL -> {
+                        (slideInVertically(
+                            initialOffsetY = { it / 6 },
+                            animationSpec = tween(DesignTokens.Motion.normalMs, easing = DesignTokens.Motion.standardEasing),
+                        ) + fadeIn(tween(DesignTokens.Motion.fastMs))) togetherWith
+                            fadeOut(tween(DesignTokens.Motion.fastMs))
+                    }
+                    else -> {
+                        fadeIn(tween(DesignTokens.Motion.normalMs)) togetherWith
+                            (slideOutVertically(
+                                targetOffsetY = { it / 6 },
+                                animationSpec = tween(DesignTokens.Motion.normalMs, easing = DesignTokens.Motion.standardEasing),
+                            ) + fadeOut(tween(DesignTokens.Motion.fastMs)))
+                    }
+                }
+            },
+            label = "search_mode_transition",
+        ) { surfaceMode ->
+            when (surfaceMode) {
+                SearchModeSurface.SEE_ALL -> {
+                    SeeAllSearchResultContent(
+                        state = state,
+                        onBack = onCloseSeeAllResults,
+                        onSettingsClick = onOpenSettings,
+                        onToggleFilter = onToggleResultPlaceFilter,
+                        onCycleSort = onCycleResultSort,
+                        onCycleGrid = onCycleResultGridColumns,
+                        onPhotoClick = onPhotoClick,
+                    )
+                }
+                SearchModeSurface.CHAT -> {
+                    ChatModeContent(
+                        state = state,
+                        companionSkin = companionSkin,
+                        onSettingsClick = onOpenSettings,
+                        onBackToHome = onExitChatMode,
+                        onToggleExpanded = onToggleChatExpanded,
+                        onQueryChange = onQueryChange,
+                        onSubmitSearch = onSubmitSearch,
+                        onClearQuery = onClearQuery,
+                        onStartPushToTalk = onStartPushToTalk,
+                        onStopPushToTalk = onStopPushToTalk,
+                        onOpenEditTranscript = { editingTranscript = true },
+                        onDismissTranscript = onDismissTranscript,
+                        onSeeAllResults = onOpenSeeAllResults,
+                        onPhotoClick = onPhotoClick,
+                    )
+                }
+                SearchModeSurface.HOME -> {
+                    HomeDashboardContent(
+                        state = state,
+                        companionSkin = companionSkin,
+                        onSettingsClick = onOpenSettings,
+                        onQueryChange = onQueryChange,
+                        onSubmitSearch = onSubmitSearch,
+                        onClearQuery = onClearQuery,
+                        onOpenChatMode = onOpenChatMode,
+                        onStartPushToTalk = onStartPushToTalk,
+                        onStopPushToTalk = onStopPushToTalk,
+                        onOpenPeople = onOpenPeople,
+                        onOpenPhotosCategory = onOpenPhotosCategory,
+                        onOpenRecentSeeAll = onOpenRecentSeeAll,
+                        onPhotoClick = onPhotoClick,
+                        onRecycleBinClick = onRecycleBinClick,
+                        onVaultClick = onVaultClick,
+                    )
+                }
             }
-            state.isViewingAllResults -> {
-                SeeAllSearchResultContent(
-                    state = state,
-                    onBack = onCloseSeeAllResults,
-                    onSettingsClick = onOpenSettings,
-                    onToggleFilter = onToggleResultPlaceFilter,
-                    onCycleSort = onCycleResultSort,
-                    onCycleGrid = onCycleResultGridColumns,
-                    onPhotoClick = onPhotoClick,
-                )
-            }
-            state.isChatMode -> {
-                ChatModeContent(
-                    state = state,
-                    companionSkin = companionSkin,
-                    onSettingsClick = onOpenSettings,
-                    onBackToHome = onExitChatMode,
-                    onToggleExpanded = onToggleChatExpanded,
-                    onQueryChange = onQueryChange,
-                    onSubmitSearch = onSubmitSearch,
-                    onClearQuery = onClearQuery,
-                    onStartPushToTalk = onStartPushToTalk,
-                    onStopPushToTalk = onStopPushToTalk,
-                    onOpenEditTranscript = { editingTranscript = true },
-                    onDismissTranscript = onDismissTranscript,
-                    onSeeAllResults = onOpenSeeAllResults,
-                    onPhotoClick = onPhotoClick,
-                )
-            }
-            else -> {
-                HomeDashboardContent(
-                    state = state,
-                    companionSkin = companionSkin,
-                    onSettingsClick = onOpenSettings,
-                    onQueryChange = onQueryChange,
-                    onSubmitSearch = onSubmitSearch,
-                    onClearQuery = onClearQuery,
-                    onOpenChatMode = onOpenChatMode,
-                    onStartPushToTalk = onStartPushToTalk,
-                    onStopPushToTalk = onStopPushToTalk,
-                    onOpenPeople = onOpenPeople,
-                    onOpenPhotosCategory = onOpenPhotosCategory,
-                    onOpenRecentSeeAll = onOpenRecentSeeAll,
-                    onPhotoClick = onPhotoClick,
-                    onRecycleBinClick = onRecycleBinClick,
-                    onVaultClick = onVaultClick,
-                )
-            }
+        }
+
+        AnimatedVisibility(
+            visible = state.isListening,
+            enter = scaleIn(
+                initialScale = 0.25f,
+                transformOrigin = TransformOrigin(0.86f, 0.52f),
+                animationSpec = tween(
+                    durationMillis = DesignTokens.Motion.drawerSlideMs,
+                    easing = DesignTokens.Motion.standardEasing,
+                ),
+            ) + fadeIn(tween(DesignTokens.Motion.fastMs)),
+            exit = scaleOut(
+                targetScale = 0.25f,
+                transformOrigin = TransformOrigin(0.86f, 0.52f),
+                animationSpec = tween(
+                    durationMillis = DesignTokens.Motion.normalMs,
+                    easing = DesignTokens.Motion.standardEasing,
+                ),
+            ) + fadeOut(tween(DesignTokens.Motion.fastMs)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            VoiceSearchScreen(
+                partialTranscript = state.voiceTranscript,
+                micAmplitude = state.mouthOpen,
+                onStopAndSearch = onStopPushToTalk,
+                onCancel = onCancelPushToTalk,
+            )
         }
     }
 

@@ -8,6 +8,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -21,7 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
+import com.picaphoto.ui.design.DesignTokens
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -263,7 +271,26 @@ fun PicaphotoApp(
                 route = Routes.SEARCH,
                 enterTransition = { EnterTransition.None },
                 exitTransition = { ExitTransition.None },
-                popEnterTransition = { EnterTransition.None },
+                popEnterTransition = {
+                    if (searchUiState.isChatMode && searchUiState.chatEntryFromAiPill) {
+                        scaleIn(
+                            initialScale = 0.84f,
+                            transformOrigin = TransformOrigin(0.5f, 0.05f),
+                            animationSpec = tween(
+                                durationMillis = DesignTokens.Motion.drawerSlideMs,
+                                easing = DesignTokens.Motion.standardEasing,
+                            ),
+                        ) + slideInVertically(
+                            initialOffsetY = { -it / 6 },
+                            animationSpec = tween(
+                                durationMillis = DesignTokens.Motion.drawerSlideMs,
+                                easing = DesignTokens.Motion.standardEasing,
+                            ),
+                        ) + fadeIn(tween(DesignTokens.Motion.normalMs))
+                    } else {
+                        EnterTransition.None
+                    }
+                },
                 popExitTransition = { ExitTransition.None },
             ) {
                 SearchScreen(
@@ -272,7 +299,7 @@ fun PicaphotoApp(
                     onQueryChange = searchViewModel::onQueryChanged,
                     onSubmitSearch = { searchViewModel.submitSearch() },
                     onClearQuery = searchViewModel::onClearQuery,
-                    onOpenChatMode = searchViewModel::openChatMode,
+                    onOpenChatMode = { searchViewModel.openChatMode(fromAiPill = false) },
                     onExitChatMode = searchViewModel::exitChatMode,
                     onToggleChatExpanded = searchViewModel::toggleChatExpanded,
                     onOpenSeeAllResults = searchViewModel::openSeeAllResults,
@@ -318,15 +345,35 @@ fun PicaphotoApp(
             composable(
                 route = Routes.PHOTOS,
                 enterTransition = { EnterTransition.None },
-                exitTransition = { ExitTransition.None },
+                exitTransition = {
+                    if (searchUiState.isChatMode && searchUiState.chatEntryFromAiPill) {
+                        scaleOut(
+                            targetScale = 0.94f,
+                            transformOrigin = TransformOrigin(0.5f, 0.05f),
+                            animationSpec = tween(DesignTokens.Motion.normalMs),
+                        ) + fadeOut(tween(DesignTokens.Motion.normalMs))
+                    } else {
+                        ExitTransition.None
+                    }
+                },
                 popEnterTransition = { EnterTransition.None },
-                popExitTransition = { ExitTransition.None },
+                popExitTransition = {
+                    if (searchUiState.isChatMode && searchUiState.chatEntryFromAiPill) {
+                        scaleOut(
+                            targetScale = 0.94f,
+                            transformOrigin = TransformOrigin(0.5f, 0.05f),
+                            animationSpec = tween(DesignTokens.Motion.normalMs),
+                        ) + fadeOut(tween(DesignTokens.Motion.normalMs))
+                    } else {
+                        ExitTransition.None
+                    }
+                },
             ) {
                 val photosState by photosViewModel.state.collectAsStateWithLifecycle()
                 PhotosScreen(
                     state = photosState,
                     onAiSearchPillClick = {
-                        searchViewModel.openChatMode()
+                        searchViewModel.openChatMode(fromAiPill = true)
                         navigateHome(resetToDashboard = false)
                     },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
@@ -379,9 +426,29 @@ fun PicaphotoApp(
             composable(
                 route = Routes.PEOPLE,
                 enterTransition = { EnterTransition.None },
-                exitTransition = { ExitTransition.None },
+                exitTransition = {
+                    if (searchUiState.isChatMode && searchUiState.chatEntryFromAiPill) {
+                        scaleOut(
+                            targetScale = 0.94f,
+                            transformOrigin = TransformOrigin(0.5f, 0.05f),
+                            animationSpec = tween(DesignTokens.Motion.normalMs),
+                        ) + fadeOut(tween(DesignTokens.Motion.normalMs))
+                    } else {
+                        ExitTransition.None
+                    }
+                },
                 popEnterTransition = { EnterTransition.None },
-                popExitTransition = { ExitTransition.None },
+                popExitTransition = {
+                    if (searchUiState.isChatMode && searchUiState.chatEntryFromAiPill) {
+                        scaleOut(
+                            targetScale = 0.94f,
+                            transformOrigin = TransformOrigin(0.5f, 0.05f),
+                            animationSpec = tween(DesignTokens.Motion.normalMs),
+                        ) + fadeOut(tween(DesignTokens.Motion.normalMs))
+                    } else {
+                        ExitTransition.None
+                    }
+                },
             ) {
                 val uiState by peopleViewModel.state.collectAsStateWithLifecycle()
                 PeopleScreen(
@@ -393,7 +460,7 @@ fun PicaphotoApp(
                     onSplitFaceOut = peopleViewModel::splitFaceOut,
                     onDeleteAllFaceData = peopleViewModel::deleteAllFaceData,
                     onAiSearchPillClick = {
-                        searchViewModel.openChatMode()
+                        searchViewModel.openChatMode(fromAiPill = true)
                         navigateHome(resetToDashboard = false)
                     },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },

@@ -129,6 +129,7 @@ data class SearchUiState(
     val recentPhotos: List<PhotoResult> = emptyList(),
     val chatMessages: List<ChatMessage> = emptyList(),
     val isChatMode: Boolean = false,
+    val chatEntryFromAiPill: Boolean = false,
     val isChatExpanded: Boolean = false,
     val isViewingAllResults: Boolean = false,
     val resultSort: SearchResultSort = SearchResultSort.RELEVANCE,
@@ -228,8 +229,14 @@ class SearchViewModel(
         _state.update { it.copy(permissions = snapshot) }
     }
 
-    fun openChatMode() {
-        _state.update { it.copy(isChatMode = true, isViewingAllResults = false) }
+    fun openChatMode(fromAiPill: Boolean = false) {
+        _state.update {
+            it.copy(
+                isChatMode = true,
+                chatEntryFromAiPill = fromAiPill,
+                isViewingAllResults = false,
+            )
+        }
     }
 
     fun exitChatMode() {
@@ -238,6 +245,7 @@ class SearchViewModel(
         _state.update {
             it.copy(
                 isChatMode = false,
+                chatEntryFromAiPill = false,
                 isChatExpanded = false,
                 isViewingAllResults = false,
                 isSearching = false,
@@ -417,7 +425,7 @@ class SearchViewModel(
         voiceJob?.cancel()
         val listenReply = container.companionLogic.listening()
         applyCompanionReply(listenReply, speak = false)
-        _state.update { it.copy(isListening = true, isChatMode = true) }
+        _state.update { it.copy(isListening = true) }
 
         voiceJob = viewModelScope.launch {
             val engine = container.speechRecognizerEngine
