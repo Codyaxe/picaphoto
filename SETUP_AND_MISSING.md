@@ -61,21 +61,26 @@ app/src/main/
 - `text_encoder_int8.tflite`: input `[1, 77]` int32 CLIP BPE token IDs, output `[1, 512]` L2-normalized embedding.
 
 **How to build them**:
-1. Create a Python 3.10+ environment and install dependencies:
-   ```powershell
-   python -m venv tools\.venv
-   .\tools\.venv\Scripts\Activate.ps1
-   pip install torch open-clip-torch ai-edge-torch ai-edge-quantizer
+> **Important for Windows**: `litert-torch` (formerly `ai-edge-torch`) only ships Linux `x86_64` wheels and cannot be installed on native Windows Python. Run this step inside **WSL2** (or Linux / Google Colab):
+
+1. Open your WSL2 shell (e.g., `wsl -d Debian` or `wsl -d Ubuntu`) and navigate to the project:
+   ```bash
+   cd "/mnt/c/Users/<YourUser>/Documents/Coding Projects/PicaPhoto"
+   python3 -m venv ~/picaphoto-venv
+   source ~/picaphoto-venv/bin/activate
+   mkdir -p ~/pip_tmp && TMPDIR=~/pip_tmp pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu torch torchvision open-clip-torch litert-torch
+   rm -rf ~/pip_tmp
    ```
+   *(Using CPU-only PyTorch avoids downloading ~5 GB of CUDA libraries that aren't needed for LiteRT conversion and can fill WSL's small `/tmp` tmpfs.)*
 2. Run the included converter script:
-   ```powershell
-   python tools\convert_mobileclip_to_litert.py `
-     --model MobileCLIP-S0 `
-     --pretrained datacompdr `
-     --image-size 256 `
-     --out-dir app\src\main\assets\models
+   ```bash
+   python3 tools/convert_mobileclip_to_litert.py \
+     --model MobileCLIP-S1 \
+     --pretrained datacompdr \
+     --image-size 256 \
+     --out-dir app/src/main/assets/models
    ```
-   *(Use `--model MobileCLIP-S1` if you want higher accuracy at a slightly larger APK/latency cost.)*
+   *(Use `--model MobileCLIP-S0` for a smaller/faster model or `--model MobileCLIP-S1` for higher accuracy.)*
 3. Confirm all 4 files were written to `app/src/main/assets/models/`.
 
 ---
