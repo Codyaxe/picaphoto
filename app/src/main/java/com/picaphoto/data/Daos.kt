@@ -27,6 +27,18 @@ interface PhotoDao {
     @Query("SELECT * FROM photo ORDER BY dateTaken DESC LIMIT :limit")
     suspend fun getRecentPhotos(limit: Int): List<PhotoEntity>
 
+    @Query("SELECT * FROM photo ORDER BY dateTaken DESC LIMIT :limit")
+    fun observeRecentPhotos(limit: Int): Flow<List<PhotoEntity>>
+
+    @Query("SELECT * FROM photo ORDER BY dateTaken DESC")
+    fun observeAllPhotos(): Flow<List<PhotoEntity>>
+
+    @Query("SELECT id FROM photo ORDER BY dateTaken DESC")
+    suspend fun getAllPhotoIdsDesc(): List<Long>
+
+    @Query("DELETE FROM photo WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
     @Query(
         """
         SELECT p.id, p.uri, p.dateTaken, p.placeName, p.city, p.embedding

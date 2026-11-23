@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import com.picaphoto.AppContainer
+import com.picaphoto.R
 import com.picaphoto.data.AppSettings
 import com.picaphoto.data.AssetAvailability
 import com.picaphoto.data.PerfSnapshot
@@ -32,10 +33,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
 
 object PermissionChecker {
     fun readSnapshot(context: Context): PermissionSnapshot {
@@ -93,9 +97,43 @@ object PermissionChecker {
     }
 }
 
+sealed interface ChatMessage {
+    val id: String
+
+    data class CompanionPrompt(
+        override val id: String,
+        val text: String,
+    ) : ChatMessage
+
+    data class UserQuery(
+        override val id: String,
+        val text: String,
+    ) : ChatMessage
+
+    data class PhotoResults(
+        override val id: String,
+        val photos: List<PhotoResult>,
+        val emptyMessage: String? = null,
+    ) : ChatMessage
+}
+
+enum class SearchResultSort {
+    RELEVANCE,
+    NEWEST,
+    OLDEST,
+}
+
 data class SearchUiState(
     val query: String = "",
     val results: List<PhotoResult> = emptyList(),
+    val recentPhotos: List<PhotoResult> = emptyList(),
+    val chatMessages: List<ChatMessage> = emptyList(),
+    val isChatMode: Boolean = false,
+    val isChatExpanded: Boolean = false,
+    val isViewingAllResults: Boolean = false,
+    val resultSort: SearchResultSort = SearchResultSort.RELEVANCE,
+    val resultOnlyWithPlace: Boolean = false,
+    val resultGridColumns: Int = 4,
     val isSearching: Boolean = false,
     val hasSearched: Boolean = false,
     val indexedPhotoCount: Int = 0,
@@ -112,11 +150,16 @@ class SearchViewModel(
     private val container: AppContainer,
 ) : ViewModel() {
 
+    private val initialPrompt = container.appContext.getString(R.string.chat_initial_prompt)
+
     private val _state = MutableStateFlow(
         SearchUiState(
             isDemoMode = container.isDemoMode,
             permissions = PermissionChecker.readSnapshot(container.appContext),
             companionBubble = container.companionLogic.greet().bubbleText,
+            chatMessages = listOf(
+                ChatMessage.CompanionPrompt(id = "welcome_prompt", text = initialPrompt),
+            ),
         ),
     )
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
@@ -125,11 +168,27 @@ class SearchViewModel(
     private var searchJob: Job? = null
     private var voiceEnabled: Boolean = true
     private var warnedTtsMissing: Boolean = false
+    private var msgSeq: Int = 0
 
     init {
         viewModelScope.launch {
             container.database.photoDao().observePhotoCount().collect { count ->
                 _state.update { it.copy(indexedPhotoCount = count) }
+            }
+        }
+        viewModelScope.launch {
+            container.database.photoDao().observeRecentPhotos(12).collect { entities ->
+                val mapped = entities.map {
+                    PhotoResult(
+                        id = it.id,
+                        uri = it.uri,
+                        dateTaken = it.dateTaken,
+                        placeName = it.placeName,
+                        city = it.city,
+                        score = 1f,
+                    )
+                }
+                _state.update { it.copy(recentPhotos = mapped) }
             }
         }
         viewModelScope.launch {
@@ -169,6 +228,64 @@ class SearchViewModel(
         _state.update { it.copy(permissions = snapshot) }
     }
 
+    fun openChatMode() {
+        _state.update { it.copy(isChatMode = true, isViewingAllResults = false) }
+    }
+
+    fun exitChatMode() {
+        searchJob?.cancel()
+        val greet = container.companionLogic.greet()
+        _state.update {
+            it.copy(
+                isChatMode = false,
+                isChatExpanded = false,
+                isViewingAllResults = false,
+                isSearching = false,
+                companionExpression = greet.expression,
+                companionBubble = greet.bubbleText,
+            )
+        }
+    }
+
+    fun toggleChatExpanded() {
+        _state.update { it.copy(isChatExpanded = !it.isChatExpanded) }
+    }
+
+    fun openSeeAllResults() {
+        _state.update { it.copy(isViewingAllResults = true) }
+    }
+
+    fun closeSeeAllResults() {
+        _state.update { it.copy(isViewingAllResults = false) }
+    }
+
+    fun cycleResultSort() {
+        _state.update {
+            val next = when (it.resultSort) {
+                SearchResultSort.RELEVANCE -> SearchResultSort.NEWEST
+                SearchResultSort.NEWEST -> SearchResultSort.OLDEST
+                SearchResultSort.OLDEST -> SearchResultSort.RELEVANCE
+            }
+            it.copy(resultSort = next)
+        }
+    }
+
+    fun toggleResultPlaceFilter() {
+        if (!_state.value.permissions.hasMediaLocation) return
+        _state.update { it.copy(resultOnlyWithPlace = !it.resultOnlyWithPlace) }
+    }
+
+    fun cycleResultGridColumns() {
+        _state.update {
+            val next = when (it.resultGridColumns) {
+                4 -> 3
+                3 -> 5
+                else -> 4
+            }
+            it.copy(resultGridColumns = next)
+        }
+    }
+
     fun onQueryChanged(newQuery: String) {
         _state.update { it.copy(query = newQuery) }
     }
@@ -183,8 +300,12 @@ class SearchViewModel(
                 hasSearched = false,
                 isSearching = false,
                 voiceTranscript = null,
+                isViewingAllResults = false,
                 companionExpression = greet.expression,
                 companionBubble = greet.bubbleText,
+                chatMessages = listOf(
+                    ChatMessage.CompanionPrompt(id = "welcome_prompt", text = initialPrompt),
+                ),
             )
         }
     }
@@ -205,14 +326,28 @@ class SearchViewModel(
 
     fun submitSearch(overrideQuery: String? = null) {
         val raw = (overrideQuery ?: _state.value.query).trim()
-        if (raw.isEmpty()) return
+        if (raw.isEmpty()) {
+            openChatMode()
+            return
+        }
 
         searchJob?.cancel()
+        val userMsgId = "user_${++msgSeq}"
         val thinkingReply = container.companionLogic.thinking()
+
+        _state.update { current ->
+            current.copy(
+                isChatMode = true,
+                isViewingAllResults = false,
+                isSearching = true,
+                hasSearched = true,
+                query = "",
+                chatMessages = current.chatMessages + ChatMessage.UserQuery(userMsgId, raw),
+            )
+        }
         applyCompanionReply(thinkingReply, speak = false)
 
         searchJob = viewModelScope.launch {
-            _state.update { it.copy(isSearching = true, hasSearched = true) }
             try {
                 val knownPeople = withContext(Dispatchers.IO) {
                     container.database.faceDao().getAllNamedPeople()
@@ -224,13 +359,6 @@ class SearchViewModel(
                     placeFilterEnabled = _state.value.permissions.hasMediaLocation,
                 )
                 val results = container.ranker.search(parsed)
-                _state.update {
-                    it.copy(
-                        results = results,
-                        isSearching = false,
-                    )
-                }
-
                 val reply = if (results.isEmpty()) {
                     container.companionLogic.notFound()
                 } else {
@@ -240,10 +368,40 @@ class SearchViewModel(
                         placeName = parsed.placeQuery,
                     )
                 }
+
+                val resultMsg = if (results.isEmpty()) {
+                    ChatMessage.PhotoResults(
+                        id = "res_${++msgSeq}",
+                        photos = emptyList(),
+                        emptyMessage = reply.bubbleText,
+                    )
+                } else {
+                    ChatMessage.PhotoResults(
+                        id = "res_${++msgSeq}",
+                        photos = results,
+                    )
+                }
+
+                _state.update { current ->
+                    current.copy(
+                        results = results,
+                        isSearching = false,
+                        chatMessages = current.chatMessages + resultMsg,
+                    )
+                }
                 applyCompanionReply(reply, speak = true)
             } catch (_: Throwable) {
-                _state.update { it.copy(isSearching = false) }
-                applyCompanionReply(container.companionLogic.error(), speak = true)
+                val errReply = container.companionLogic.error()
+                _state.update { current ->
+                    current.copy(
+                        isSearching = false,
+                        chatMessages = current.chatMessages + ChatMessage.CompanionPrompt(
+                            id = "err_${++msgSeq}",
+                            text = errReply.bubbleText,
+                        ),
+                    )
+                }
+                applyCompanionReply(errReply, speak = true)
             }
         }
     }
@@ -259,13 +417,12 @@ class SearchViewModel(
         voiceJob?.cancel()
         val listenReply = container.companionLogic.listening()
         applyCompanionReply(listenReply, speak = false)
-        _state.update { it.copy(isListening = true) }
+        _state.update { it.copy(isListening = true, isChatMode = true) }
 
         voiceJob = viewModelScope.launch {
             val engine = container.speechRecognizerEngine
             val ready = engine.ensureReady()
             if (!ready) {
-                // Demo mode stub engine: allow mic button feedback without crashing
                 container.audioRecorder.recordStream { _, _ -> }
                 return@launch
             }
@@ -312,6 +469,22 @@ class SearchViewModel(
         }
     }
 
+    fun cancelPushToTalk() {
+        if (!_state.value.isListening) return
+        container.audioRecorder.stop()
+        voiceJob?.cancel()
+        voiceJob = null
+        runCatching { container.speechRecognizerEngine.resetSession() }
+        val greet = container.companionLogic.greet()
+        _state.update {
+            it.copy(
+                isListening = false,
+                companionExpression = greet.expression,
+                companionBubble = greet.bubbleText,
+            )
+        }
+    }
+
     private fun applyCompanionReply(reply: CompanionReply, speak: Boolean) {
         _state.update {
             it.copy(
@@ -337,6 +510,179 @@ class SearchViewModel(
         container.audioRecorder.stop()
         container.voiceLinePlayer.stopCurrent()
         super.onCleared()
+    }
+}
+
+enum class PhotoCategoryFilter {
+    ALL,
+    PLACES,
+    ALBUMS,
+    DATES,
+    GIFS,
+    VIDEOS,
+}
+
+data class PhotoYearSection(
+    val label: String,
+    val photos: List<PhotoResult>,
+)
+
+data class AlbumSummary(
+    val id: String,
+    val name: String,
+    val coverUri: String,
+    val photos: List<PhotoResult>,
+)
+
+data class PhotosUiState(
+    val category: PhotoCategoryFilter = PhotoCategoryFilter.ALL,
+    val sortNewestFirst: Boolean = true,
+    val onlyWithPlace: Boolean = false,
+    val gridColumns: Int = 4,
+    val sections: List<PhotoYearSection> = emptyList(),
+    val albums: List<AlbumSummary> = emptyList(),
+    val selectedAlbumId: String? = null,
+    val totalCount: Int = 0,
+    val hasMediaLocation: Boolean = false,
+)
+
+class PhotosViewModel(
+    private val container: AppContainer,
+) : ViewModel() {
+
+    private val _category = MutableStateFlow(PhotoCategoryFilter.ALL)
+    private val _sortNewestFirst = MutableStateFlow(true)
+    private val _onlyWithPlace = MutableStateFlow(false)
+    private val _gridColumns = MutableStateFlow(4)
+    private val _selectedAlbumId = MutableStateFlow<String?>(null)
+    private val _hasLocation = MutableStateFlow(
+        PermissionChecker.readSnapshot(container.appContext).hasMediaLocation,
+    )
+
+    val state: StateFlow<PhotosUiState> = combine(
+        container.database.photoDao().observeAllPhotos(),
+        _category,
+        _sortNewestFirst,
+        _onlyWithPlace,
+        _gridColumns,
+    ) { entities, category, newestFirst, onlyWithPlace, columns ->
+        val hasLocation = _hasLocation.value
+        val filtered = entities.filter { photo ->
+            val matchesPlaceFilter = !onlyWithPlace || (hasLocation && !photo.city.isNullOrBlank())
+            val matchesCategory = when (category) {
+                PhotoCategoryFilter.PLACES -> hasLocation && (!photo.city.isNullOrBlank() || !photo.placeName.isNullOrBlank())
+                PhotoCategoryFilter.GIFS -> photo.uri.endsWith(".gif", ignoreCase = true)
+                else -> true
+            }
+            matchesPlaceFilter && matchesCategory
+        }
+
+        val sorted = if (newestFirst) {
+            filtered.sortedByDescending { it.dateTaken }
+        } else {
+            filtered.sortedBy { it.dateTaken }
+        }
+
+        val zone = ZoneId.systemDefault()
+        val unknownLabel = container.appContext.getString(R.string.photos_unknown_year)
+        val grouped = sorted.groupBy { photo ->
+            if (photo.dateTaken > 0L) {
+                Instant.ofEpochMilli(photo.dateTaken).atZone(zone).year.toString()
+            } else {
+                unknownLabel
+            }
+        }
+
+        val sections = grouped.map { (yearLabel, list) ->
+            PhotoYearSection(
+                label = yearLabel,
+                photos = list.map {
+                    PhotoResult(
+                        id = it.id,
+                        uri = it.uri,
+                        dateTaken = it.dateTaken,
+                        placeName = it.placeName,
+                        city = it.city,
+                        score = 1f,
+                    )
+                },
+            )
+        }
+
+        val albumBuckets = sorted.groupBy { photo ->
+            when {
+                hasLocation && !photo.city.isNullOrBlank() -> photo.city
+                photo.dateTaken > 0L -> Instant.ofEpochMilli(photo.dateTaken).atZone(zone).year.toString()
+                else -> unknownLabel
+            }
+        }
+        val albums = albumBuckets.map { (name, list) ->
+            val mapped = list.map {
+                PhotoResult(
+                    id = it.id,
+                    uri = it.uri,
+                    dateTaken = it.dateTaken,
+                    placeName = it.placeName,
+                    city = it.city,
+                    score = 1f,
+                )
+            }
+            AlbumSummary(
+                id = name,
+                name = name,
+                coverUri = mapped.firstOrNull()?.uri.orEmpty(),
+                photos = mapped,
+            )
+        }
+
+        PhotosUiState(
+            category = category,
+            sortNewestFirst = newestFirst,
+            onlyWithPlace = onlyWithPlace,
+            gridColumns = columns,
+            sections = sections,
+            albums = albums,
+            totalCount = sorted.size,
+            hasMediaLocation = hasLocation,
+        )
+    }.combine(_selectedAlbumId) { ui, albumId ->
+        ui.copy(selectedAlbumId = albumId)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = PhotosUiState(),
+    )
+
+    fun refreshPermissions() {
+        _hasLocation.value = PermissionChecker.readSnapshot(container.appContext).hasMediaLocation
+    }
+
+    fun setCategory(category: PhotoCategoryFilter) {
+        _category.value = category
+        _selectedAlbumId.value = null
+    }
+
+    fun selectAlbum(albumId: String?) {
+        _selectedAlbumId.value = albumId
+    }
+
+    fun toggleSortOrder() {
+        _sortNewestFirst.update { !it }
+    }
+
+    fun togglePlaceFilter() {
+        if (!_hasLocation.value) return
+        _onlyWithPlace.update { !it }
+    }
+
+    fun cycleGridColumns() {
+        _gridColumns.update { cols ->
+            when (cols) {
+                4 -> 3
+                3 -> 5
+                else -> 4
+            }
+        }
     }
 }
 
@@ -420,12 +766,18 @@ class IndexingViewModel(
 }
 
 class PhotoViewerViewModel(
-    private val photoId: Long,
+    initialPhotoId: Long,
     private val container: AppContainer,
 ) : ViewModel() {
 
     private val _detail = MutableStateFlow<PhotoDetail?>(null)
     val detail: StateFlow<PhotoDetail?> = _detail.asStateFlow()
+
+    private val _prevPhotoId = MutableStateFlow<Long?>(null)
+    val prevPhotoId: StateFlow<Long?> = _prevPhotoId.asStateFlow()
+
+    private val _nextPhotoId = MutableStateFlow<Long?>(null)
+    val nextPhotoId: StateFlow<Long?> = _nextPhotoId.asStateFlow()
 
     private val _hasLocationPermission = MutableStateFlow(
         PermissionChecker.readSnapshot(container.appContext).hasMediaLocation,
@@ -433,8 +785,21 @@ class PhotoViewerViewModel(
     val hasLocationPermission: StateFlow<Boolean> = _hasLocationPermission.asStateFlow()
 
     init {
+        loadPhoto(initialPhotoId)
+    }
+
+    fun loadPhoto(photoId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
-            val photo = container.database.photoDao().getById(photoId) ?: return@launch
+            val allIds = container.database.photoDao().getAllPhotoIdsDesc()
+            val idx = allIds.indexOf(photoId)
+            _prevPhotoId.value = if (idx > 0) allIds[idx - 1] else null
+            _nextPhotoId.value = if (idx in 0 until allIds.lastIndex) allIds[idx + 1] else null
+
+            val photo = container.database.photoDao().getById(photoId)
+            if (photo == null) {
+                _detail.value = null
+                return@launch
+            }
             val groups = container.database.faceDao().getGroupsForPhoto(photoId)
             _detail.value = PhotoDetail(
                 id = photo.id,
@@ -444,6 +809,16 @@ class PhotoViewerViewModel(
                 city = photo.city,
                 people = groups.map { PersonTag(it.id, it.name) },
             )
+        }
+    }
+
+    fun deletePhotoFromIndex(photoId: Long, onDeleted: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            container.database.photoDao().deleteById(photoId)
+            container.database.faceDao().deleteEmptyGroups()
+            withContext(Dispatchers.Main) {
+                onDeleted()
+            }
         }
     }
 }
@@ -540,6 +915,7 @@ data class SettingsUiState(
     val isDemoMode: Boolean = false,
     val assets: AssetAvailability = AssetAvailability(false, false, false, false, false, false),
     val perf: PerfSnapshot = PerfSnapshot(),
+    val lastScanAt: Long = 0L,
     val debugVisible: Boolean = false,
 )
 
@@ -552,13 +928,15 @@ class SettingsViewModel(
     val state: StateFlow<SettingsUiState> = combine(
         container.settingsStore.settingsFlow,
         container.perfMetrics.snapshot,
+        container.database.indexStateDao().observeState(),
         _debugVisible,
-    ) { settings, perf, debug ->
+    ) { settings, perf, indexState, debug ->
         SettingsUiState(
             settings = settings,
             isDemoMode = container.isDemoMode,
             assets = container.assetLoader.availability,
             perf = perf,
+            lastScanAt = indexState?.lastScanAt ?: 0L,
             debugVisible = debug,
         )
     }.stateIn(

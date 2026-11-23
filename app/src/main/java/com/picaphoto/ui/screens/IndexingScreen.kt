@@ -45,6 +45,7 @@ fun IndexingScreen(
     onTogglePause: () -> Unit,
     onScanNow: () -> Unit,
     onChargingOnlyChanged: (Boolean) -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -52,6 +53,16 @@ fun IndexingScreen(
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.indexing_title)) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        androidx.compose.material3.IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = AppIcons.Back,
+                                contentDescription = stringResource(R.string.action_back),
+                            )
+                        }
+                    }
+                },
             )
         },
     ) { innerPadding ->

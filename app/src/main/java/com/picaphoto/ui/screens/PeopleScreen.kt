@@ -60,6 +60,7 @@ fun PeopleScreen(
     onDismissSplit: () -> Unit,
     onSplitFaceOut: (Long) -> Unit,
     onDeleteAllFaceData: () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var renamingGroup by remember { mutableStateOf<FaceGroupSummary?>(null) }
@@ -71,6 +72,16 @@ fun PeopleScreen(
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.people_title)) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = AppIcons.Back,
+                                contentDescription = stringResource(R.string.action_back),
+                            )
+                        }
+                    }
+                },
                 actions = {
                     if (state.groups.isNotEmpty()) {
                         IconButton(onClick = { confirmDeleteAll = true }) {

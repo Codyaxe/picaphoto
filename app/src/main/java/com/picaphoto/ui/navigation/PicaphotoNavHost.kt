@@ -1,15 +1,15 @@
 package com.picaphoto.ui.navigation
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,9 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,19 +32,24 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.picaphoto.AppContainer
 import com.picaphoto.R
-import com.picaphoto.ui.design.AppIcons
+import com.picaphoto.ui.components.PicaBottomNavBar
+import com.picaphoto.ui.components.PicaNavTab
+import com.picaphoto.ui.screens.CameraScreen
 import com.picaphoto.ui.screens.IndexingScreen
 import com.picaphoto.ui.screens.OnboardingScreen
 import com.picaphoto.ui.screens.PeopleScreen
 import com.picaphoto.ui.screens.PhotoViewerScreen
+import com.picaphoto.ui.screens.PhotosScreen
 import com.picaphoto.ui.screens.SearchScreen
 import com.picaphoto.ui.screens.SettingsScreen
 import com.picaphoto.ui.viewmodel.AppViewModelFactory
 import com.picaphoto.ui.viewmodel.IndexingViewModel
 import com.picaphoto.ui.viewmodel.PeopleViewModel
 import com.picaphoto.ui.viewmodel.PermissionChecker
+import com.picaphoto.ui.viewmodel.PhotoCategoryFilter
 import com.picaphoto.ui.viewmodel.PhotoViewerViewModel
 import com.picaphoto.ui.viewmodel.PhotoViewerViewModelFactory
+import com.picaphoto.ui.viewmodel.PhotosViewModel
 import com.picaphoto.ui.viewmodel.SearchViewModel
 import com.picaphoto.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
@@ -54,6 +57,8 @@ import kotlinx.coroutines.launch
 object Routes {
     const val ONBOARDING = "onboarding"
     const val SEARCH = "search"
+    const val PHOTOS = "photos"
+    const val CAMERA = "camera"
     const val INDEXING = "indexing"
     const val PEOPLE = "people"
     const val SETTINGS = "settings"
@@ -61,19 +66,6 @@ object Routes {
 
     fun viewer(photoId: Long): String = "viewer/$photoId"
 }
-
-private data class TopDestination(
-    val route: String,
-    @StringRes val labelRes: Int,
-    val icon: ImageVector,
-)
-
-private val TopDestinations = listOf(
-    TopDestination(Routes.SEARCH, R.string.nav_search, AppIcons.Search),
-    TopDestination(Routes.INDEXING, R.string.nav_indexing, AppIcons.Indexing),
-    TopDestination(Routes.PEOPLE, R.string.nav_people, AppIcons.People),
-    TopDestination(Routes.SETTINGS, R.string.nav_settings, AppIcons.Settings),
-)
 
 @Composable
 fun PicaphotoApp(
@@ -83,26 +75,38 @@ fun PicaphotoApp(
     val navController = rememberNavController()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val factory = remember(container) { AppViewModelFactory(container) }
 
     val startRoute = if (initialOnboardingCompleted) Routes.SEARCH else Routes.ONBOARDING
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute in TopDestinations.map { it.route }
-
-    var permissionSnapshot by remember { mutableStateOf(PermissionChecker.readSnapshot(context)) }
 
     val searchViewModel: SearchViewModel = viewModel(factory = factory)
+    val photosViewModel: PhotosViewModel = viewModel(factory = factory)
     val indexingViewModel: IndexingViewModel = viewModel(factory = factory)
     val peopleViewModel: PeopleViewModel = viewModel(factory = factory)
     val settingsViewModel: SettingsViewModel = viewModel(factory = factory)
 
+    val searchUiState by searchViewModel.state.collectAsStateWithLifecycle()
+
+    val showBottomBar = currentRoute in setOf(Routes.SEARCH, Routes.PHOTOS, Routes.CAMERA) &&
+        !searchUiState.isListening
+    val selectedTab: PicaNavTab? = when (currentRoute) {
+        Routes.PHOTOS -> PicaNavTab.PHOTOS
+        Routes.CAMERA -> PicaNavTab.CAMERA
+        Routes.SEARCH -> if (searchUiState.isViewingAllResults) null else PicaNavTab.HOME
+        else -> null
+    }
+
+    var permissionSnapshot by remember { mutableStateOf(PermissionChecker.readSnapshot(context)) }
+
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         permissionSnapshot = PermissionChecker.readSnapshot(context)
         searchViewModel.refreshPermissions()
+        photosViewModel.refreshPermissions()
     }
 
-    // Trigger periodic scheduling and on-open scan once photo permission is active
     LaunchedEffect(initialOnboardingCompleted, permissionSnapshot.canReadPhotos) {
         if (initialOnboardingCompleted && permissionSnapshot.canReadPhotos) {
             val settings = container.settingsStore.current()
@@ -122,6 +126,7 @@ fun PicaphotoApp(
     ) {
         permissionSnapshot = PermissionChecker.readSnapshot(context)
         searchViewModel.refreshPermissions()
+        photosViewModel.refreshPermissions()
     }
 
     val singlePermissionLauncher = rememberLauncherForActivityResult(
@@ -129,43 +134,80 @@ fun PicaphotoApp(
     ) {
         permissionSnapshot = PermissionChecker.readSnapshot(context)
         searchViewModel.refreshPermissions()
+        photosViewModel.refreshPermissions()
+    }
+
+    fun navigateTopTab(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    fun launchSystemCamera() {
+        val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+        val launched = runCatching {
+            if (intent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(intent)
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+        if (!launched) {
+            scope.launch {
+                snackbarHostState.showSnackbar(context.getString(R.string.camera_unavailable_notice))
+            }
+        }
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
-                    for (dest in TopDestinations) {
-                        NavigationBarItem(
-                            selected = currentRoute == dest.route,
-                            onClick = {
-                                navController.navigate(dest.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = dest.icon,
-                                    contentDescription = stringResource(dest.labelRes),
-                                )
-                            },
-                            label = { Text(text = stringResource(dest.labelRes)) },
-                        )
-                    }
-                }
+                PicaBottomNavBar(
+                    selectedTab = selectedTab,
+                    onSelectPhotos = {
+                        photosViewModel.setCategory(PhotoCategoryFilter.ALL)
+                        navigateTopTab(Routes.PHOTOS)
+                    },
+                    onSelectHome = {
+                        if (searchUiState.isViewingAllResults) {
+                            searchViewModel.closeSeeAllResults()
+                        }
+                        navigateTopTab(Routes.SEARCH)
+                    },
+                    onSelectCamera = { navigateTopTab(Routes.CAMERA) },
+                )
             }
         },
     ) { innerPadding ->
         NavHost(
             navController = navController,
             startDestination = startRoute,
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
         ) {
             composable(Routes.ONBOARDING) {
+                val completeOnboarding: () -> Unit = {
+                    scope.launch {
+                        container.settingsStore.setOnboardingCompleted(true)
+                        if (permissionSnapshot.canReadPhotos) {
+                            val settings = container.settingsStore.current()
+                            container.indexingScheduler.schedulePeriodic(settings.chargingOnlyIndexing)
+                            container.indexingScheduler.triggerImmediateScan(
+                                chargingOnly = false,
+                                ignorePause = false,
+                                replaceExisting = false,
+                            )
+                        }
+                        navController.navigate(Routes.SEARCH) {
+                            popUpTo(Routes.ONBOARDING) { inclusive = true }
+                        }
+                    }
+                }
                 OnboardingScreen(
                     permissions = permissionSnapshot,
                     companionSkin = container.companionSkin,
@@ -178,58 +220,94 @@ fun PicaphotoApp(
                     onRequestMic = {
                         singlePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     },
-                    onSkipOptional = {
-                        scope.launch {
-                            container.settingsStore.setOnboardingCompleted(true)
-                            if (permissionSnapshot.canReadPhotos) {
-                                val settings = container.settingsStore.current()
-                                container.indexingScheduler.schedulePeriodic(settings.chargingOnlyIndexing)
-                                container.indexingScheduler.triggerImmediateScan(
-                                    chargingOnly = false,
-                                    ignorePause = false,
-                                    replaceExisting = false,
-                                )
-                            }
-                            navController.navigate(Routes.SEARCH) {
-                                popUpTo(Routes.ONBOARDING) { inclusive = true }
-                            }
-                        }
-                    },
-                    onContinue = {
-                        scope.launch {
-                            container.settingsStore.setOnboardingCompleted(true)
-                            if (permissionSnapshot.canReadPhotos) {
-                                val settings = container.settingsStore.current()
-                                container.indexingScheduler.schedulePeriodic(settings.chargingOnlyIndexing)
-                                container.indexingScheduler.triggerImmediateScan(
-                                    chargingOnly = false,
-                                    ignorePause = false,
-                                    replaceExisting = false,
-                                )
-                            }
-                            navController.navigate(Routes.SEARCH) {
-                                popUpTo(Routes.ONBOARDING) { inclusive = true }
-                            }
-                        }
-                    },
+                    onSkipOptional = completeOnboarding,
+                    onContinue = completeOnboarding,
                 )
             }
 
             composable(Routes.SEARCH) {
-                val uiState by searchViewModel.state.collectAsStateWithLifecycle()
                 SearchScreen(
-                    state = uiState,
+                    state = searchUiState,
                     companionSkin = container.companionSkin,
                     onQueryChange = searchViewModel::onQueryChanged,
                     onSubmitSearch = { searchViewModel.submitSearch() },
                     onClearQuery = searchViewModel::onClearQuery,
+                    onOpenChatMode = searchViewModel::openChatMode,
+                    onExitChatMode = searchViewModel::exitChatMode,
+                    onToggleChatExpanded = searchViewModel::toggleChatExpanded,
+                    onOpenSeeAllResults = searchViewModel::openSeeAllResults,
+                    onCloseSeeAllResults = searchViewModel::closeSeeAllResults,
+                    onCycleResultSort = searchViewModel::cycleResultSort,
+                    onToggleResultPlaceFilter = searchViewModel::toggleResultPlaceFilter,
+                    onCycleResultGridColumns = searchViewModel::cycleResultGridColumns,
                     onStartPushToTalk = searchViewModel::startPushToTalk,
                     onStopPushToTalk = searchViewModel::stopPushToTalk,
+                    onCancelPushToTalk = searchViewModel::cancelPushToTalk,
                     onEditTranscript = searchViewModel::onEditTranscript,
                     onDismissTranscript = searchViewModel::onDismissTranscript,
                     onPhotoClick = { photoId ->
                         navController.navigate(Routes.viewer(photoId))
                     },
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onOpenPeople = { navController.navigate(Routes.PEOPLE) },
+                    onOpenPhotosCategory = { category ->
+                        photosViewModel.setCategory(category)
+                        navigateTopTab(Routes.PHOTOS)
+                    },
+                    onOpenRecentSeeAll = {
+                        photosViewModel.setCategory(PhotoCategoryFilter.ALL)
+                        navigateTopTab(Routes.PHOTOS)
+                    },
+                    onRecycleBinClick = {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.utility_recycle_notice),
+                            )
+                        }
+                    },
+                    onVaultClick = {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.utility_vault_notice),
+                            )
+                        }
+                    },
+                )
+            }
+
+            composable(Routes.PHOTOS) {
+                val photosState by photosViewModel.state.collectAsStateWithLifecycle()
+                PhotosScreen(
+                    state = photosState,
+                    onAiSearchPillClick = {
+                        searchViewModel.openChatMode()
+                        navigateTopTab(Routes.SEARCH)
+                    },
+                    onSettingsClick = { navController.navigate(Routes.SETTINGS) },
+                    onTogglePlaceFilter = photosViewModel::togglePlaceFilter,
+                    onToggleSortOrder = photosViewModel::toggleSortOrder,
+                    onCycleGridColumns = photosViewModel::cycleGridColumns,
+                    onSelectAlbum = photosViewModel::selectAlbum,
+                    onPhotoClick = { photoId ->
+                        navController.navigate(Routes.viewer(photoId))
+                    },
+                )
+            }
+
+            composable(Routes.CAMERA) {
+                CameraScreen(
+                    lastPhoto = searchUiState.recentPhotos.firstOrNull(),
+                    onCaptureClick = { launchSystemCamera() },
+                    onLastPhotoClick = { photoId ->
+                        navController.navigate(Routes.viewer(photoId))
+                    },
+                    onBack = { navigateTopTab(Routes.SEARCH) },
+                    onSettingsClick = { navController.navigate(Routes.SETTINGS) },
+                    onSelectPhotos = {
+                        photosViewModel.setCategory(PhotoCategoryFilter.ALL)
+                        navigateTopTab(Routes.PHOTOS)
+                    },
+                    onSelectHome = { navigateTopTab(Routes.SEARCH) },
                 )
             }
 
@@ -240,6 +318,7 @@ fun PicaphotoApp(
                     onTogglePause = indexingViewModel::togglePause,
                     onScanNow = indexingViewModel::scanNow,
                     onChargingOnlyChanged = indexingViewModel::setChargingOnly,
+                    onBack = { navController.popBackStack() },
                 )
             }
 
@@ -253,6 +332,7 @@ fun PicaphotoApp(
                     onDismissSplit = peopleViewModel::dismissSplitDialog,
                     onSplitFaceOut = peopleViewModel::splitFaceOut,
                     onDeleteAllFaceData = peopleViewModel::deleteAllFaceData,
+                    onBack = { navController.popBackStack() },
                 )
             }
 
@@ -265,7 +345,9 @@ fun PicaphotoApp(
                     onReindexClick = settingsViewModel::triggerReindex,
                     onDeleteAllData = settingsViewModel::deleteAllLocalData,
                     onOpenPermissions = { navController.navigate(Routes.ONBOARDING) },
+                    onOpenIndexing = { navController.navigate(Routes.INDEXING) },
                     onToggleDebugPanel = settingsViewModel::toggleDebugPanel,
+                    onBack = { navController.popBackStack() },
                 )
             }
 
@@ -280,9 +362,37 @@ fun PicaphotoApp(
                 )
                 val detail by viewerVm.detail.collectAsStateWithLifecycle()
                 val hasLoc by viewerVm.hasLocationPermission.collectAsStateWithLifecycle()
+                val prevId by viewerVm.prevPhotoId.collectAsStateWithLifecycle()
+                val nextId by viewerVm.nextPhotoId.collectAsStateWithLifecycle()
+
                 PhotoViewerScreen(
                     detail = detail,
                     hasLocationPermission = hasLoc,
+                    hasPrev = prevId != null,
+                    hasNext = nextId != null,
+                    onPrevPhoto = { prevId?.let { viewerVm.loadPhoto(it) } },
+                    onNextPhoto = { nextId?.let { viewerVm.loadPhoto(it) } },
+                    onShare = {
+                        val uriStr = detail?.uri
+                        if (!uriStr.isNullOrBlank()) {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/*"
+                                putExtra(Intent.EXTRA_STREAM, Uri.parse(uriStr))
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            runCatching {
+                                context.startActivity(Intent.createChooser(shareIntent, null))
+                            }
+                        }
+                    },
+                    onDelete = {
+                        detail?.let { current ->
+                            viewerVm.deletePhotoFromIndex(current.id) {
+                                navController.popBackStack()
+                            }
+                        }
+                    },
+                    onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                     onBack = { navController.popBackStack() },
                 )
             }

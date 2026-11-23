@@ -10,6 +10,7 @@ class AppViewModelFactory(
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when {
         modelClass.isAssignableFrom(SearchViewModel::class.java) -> SearchViewModel(container) as T
+        modelClass.isAssignableFrom(PhotosViewModel::class.java) -> PhotosViewModel(container) as T
         modelClass.isAssignableFrom(IndexingViewModel::class.java) -> IndexingViewModel(container) as T
         modelClass.isAssignableFrom(PeopleViewModel::class.java) -> PeopleViewModel(container) as T
         modelClass.isAssignableFrom(SettingsViewModel::class.java) -> SettingsViewModel(container) as T

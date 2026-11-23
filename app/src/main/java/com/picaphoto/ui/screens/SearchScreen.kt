@@ -1,34 +1,46 @@
 package com.picaphoto.ui.screens
 
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,26 +48,40 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.picaphoto.R
 import com.picaphoto.domain.PhotoAccessLevel
+import com.picaphoto.domain.PhotoResult
+import com.picaphoto.ui.companion.CompanionExpression
 import com.picaphoto.ui.companion.CompanionSkin
 import com.picaphoto.ui.companion.MockupCompanionSkin
-import com.picaphoto.ui.components.CompanionBannerCard
-import com.picaphoto.ui.components.EmptyStateCard
-import com.picaphoto.ui.components.PhotoTile
+import com.picaphoto.ui.components.PicaChatAvatar
+import com.picaphoto.ui.components.PicaCherryBackdrop
+import com.picaphoto.ui.components.PicaSearchInputRow
+import com.picaphoto.ui.components.PicaSpeechBubble
+import com.picaphoto.ui.components.PicaTopHeaderBar
+import com.picaphoto.ui.components.SquarePhotoTile
 import com.picaphoto.ui.components.StatusBanner
 import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
+import com.picaphoto.ui.viewmodel.ChatMessage
+import com.picaphoto.ui.viewmodel.PhotoCategoryFilter
+import com.picaphoto.ui.viewmodel.SearchResultSort
 import com.picaphoto.ui.viewmodel.SearchUiState
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Implements the Figma Home (9:54), Chat Mode (37:870), Expanded Chat Mode (44:1359),
+ * Search Result (44:1447), and See All Search Result (44:1591) screens.
+ */
 @Composable
 fun SearchScreen(
     state: SearchUiState,
@@ -63,101 +89,88 @@ fun SearchScreen(
     onQueryChange: (String) -> Unit,
     onSubmitSearch: () -> Unit,
     onClearQuery: () -> Unit,
+    onOpenChatMode: () -> Unit,
+    onExitChatMode: () -> Unit,
+    onToggleChatExpanded: () -> Unit,
+    onOpenSeeAllResults: () -> Unit,
+    onCloseSeeAllResults: () -> Unit,
+    onCycleResultSort: () -> Unit,
+    onToggleResultPlaceFilter: () -> Unit,
+    onCycleResultGridColumns: () -> Unit,
     onStartPushToTalk: () -> Unit,
     onStopPushToTalk: () -> Unit,
+    onCancelPushToTalk: () -> Unit = {},
     onEditTranscript: (String) -> Unit,
     onDismissTranscript: () -> Unit,
     onPhotoClick: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenPeople: () -> Unit,
+    onOpenPhotosCategory: (PhotoCategoryFilter) -> Unit,
+    onOpenRecentSeeAll: () -> Unit,
+    onRecycleBinClick: () -> Unit,
+    onVaultClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var editingTranscript by remember { mutableStateOf(false) }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(R.string.app_name)) },
-                actions = {
-                    if (state.isDemoMode) {
-                        AssistChip(
-                            onClick = {},
-                            label = { Text(text = stringResource(R.string.search_demo_chip)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = AppIcons.Sparkle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(DesignTokens.IconSize.sm),
-                                )
-                            },
-                            modifier = Modifier.padding(end = DesignTokens.Spacing.sm),
-                        )
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = DesignTokens.Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
-        ) {
-            CompanionBannerCard(
-                skin = companionSkin,
-                expression = state.companionExpression,
-                mouthOpen = state.mouthOpen,
-                bubbleText = state.companionBubble,
-            )
-
-            SearchPermissionBanners(state = state)
-
-            SearchInputBar(
-                query = state.query,
-                isListening = state.isListening,
-                micEnabled = state.permissions.hasRecordAudio,
-                onQueryChange = onQueryChange,
-                onSubmit = onSubmitSearch,
-                onClear = onClearQuery,
-                onPressMic = onStartPushToTalk,
-                onReleaseMic = onStopPushToTalk,
-            )
-
-            val transcript = state.voiceTranscript
-            if (!transcript.isNullOrBlank()) {
-                InputChip(
-                    selected = true,
-                    onClick = { editingTranscript = true },
-                    label = {
-                        Text(text = stringResource(R.string.search_transcript_label, transcript))
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AppIcons.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(DesignTokens.IconSize.sm),
-                        )
-                    },
-                    trailingIcon = {
-                        IconButton(
-                            onClick = onDismissTranscript,
-                            modifier = Modifier.size(DesignTokens.IconSize.md),
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Close,
-                                contentDescription = stringResource(R.string.action_clear),
-                                modifier = Modifier.size(DesignTokens.IconSize.sm),
-                            )
-                        }
-                    },
+    PicaCherryBackdrop(modifier = modifier) {
+        when {
+            state.isListening -> {
+                VoiceSearchScreen(
+                    partialTranscript = state.voiceTranscript,
+                    micAmplitude = state.mouthOpen,
+                    onStopAndSearch = onStopPushToTalk,
+                    onCancel = onCancelPushToTalk,
                 )
             }
-
-            SearchResultsArea(
-                state = state,
-                onPhotoClick = onPhotoClick,
-                modifier = Modifier.weight(1f),
-            )
+            state.isViewingAllResults -> {
+                SeeAllSearchResultContent(
+                    state = state,
+                    onBack = onCloseSeeAllResults,
+                    onSettingsClick = onOpenSettings,
+                    onToggleFilter = onToggleResultPlaceFilter,
+                    onCycleSort = onCycleResultSort,
+                    onCycleGrid = onCycleResultGridColumns,
+                    onPhotoClick = onPhotoClick,
+                )
+            }
+            state.isChatMode -> {
+                ChatModeContent(
+                    state = state,
+                    companionSkin = companionSkin,
+                    onSettingsClick = onOpenSettings,
+                    onBackToHome = onExitChatMode,
+                    onToggleExpanded = onToggleChatExpanded,
+                    onQueryChange = onQueryChange,
+                    onSubmitSearch = onSubmitSearch,
+                    onClearQuery = onClearQuery,
+                    onStartPushToTalk = onStartPushToTalk,
+                    onStopPushToTalk = onStopPushToTalk,
+                    onOpenEditTranscript = { editingTranscript = true },
+                    onDismissTranscript = onDismissTranscript,
+                    onSeeAllResults = onOpenSeeAllResults,
+                    onPhotoClick = onPhotoClick,
+                )
+            }
+            else -> {
+                HomeDashboardContent(
+                    state = state,
+                    companionSkin = companionSkin,
+                    onSettingsClick = onOpenSettings,
+                    onQueryChange = onQueryChange,
+                    onSubmitSearch = onSubmitSearch,
+                    onClearQuery = onClearQuery,
+                    onOpenChatMode = onOpenChatMode,
+                    onStartPushToTalk = onStartPushToTalk,
+                    onStopPushToTalk = onStopPushToTalk,
+                    onOpenPeople = onOpenPeople,
+                    onOpenPhotosCategory = onOpenPhotosCategory,
+                    onOpenRecentSeeAll = onOpenRecentSeeAll,
+                    onPhotoClick = onPhotoClick,
+                    onRecycleBinClick = onRecycleBinClick,
+                    onVaultClick = onVaultClick,
+                )
+            }
         }
     }
 
@@ -174,8 +187,804 @@ fun SearchScreen(
 }
 
 @Composable
-private fun SearchPermissionBanners(state: SearchUiState) {
+private fun HomeDashboardContent(
+    state: SearchUiState,
+    companionSkin: CompanionSkin,
+    onSettingsClick: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
+    onClearQuery: () -> Unit,
+    onOpenChatMode: () -> Unit,
+    onStartPushToTalk: () -> Unit,
+    onStopPushToTalk: () -> Unit,
+    onOpenPeople: () -> Unit,
+    onOpenPhotosCategory: (PhotoCategoryFilter) -> Unit,
+    onOpenRecentSeeAll: () -> Unit,
+    onPhotoClick: (Long) -> Unit,
+    onRecycleBinClick: () -> Unit,
+    onVaultClick: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        PicaTopHeaderBar(
+            showAiSearchPill = false,
+            onAiSearchPillClick = {},
+            onSettingsClick = onSettingsClick,
+        )
+
+        // Companion stage (Pica + speech bubble above the rounded sheet)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(216.dp)
+                .padding(horizontal = DesignTokens.Spacing.s15),
+        ) {
+            companionSkin.Render(
+                expression = state.companionExpression,
+                mouthOpen = state.mouthOpen,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = (-18).dp, y = 8.dp)
+                    .size(width = 200.dp, height = 211.dp),
+            )
+            PicaSpeechBubble(
+                text = state.companionBubble,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = DesignTokens.Spacing.sm)
+                    .width(196.dp),
+            )
+        }
+
+        // Bottom rounded sheet (#FBF9FE)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            shape = RoundedCornerShape(
+                topStart = DesignTokens.Radii.sheet,
+                topEnd = DesignTokens.Radii.sheet,
+            ),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = DesignTokens.Spacing.s15, bottom = DesignTokens.Spacing.lg)
+                    .padding(horizontal = DesignTokens.Spacing.s15),
+                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+            ) {
+                PicaSearchInputRow(
+                    query = state.query,
+                    isListening = state.isListening,
+                    micEnabled = state.permissions.hasRecordAudio,
+                    onQueryChange = onQueryChange,
+                    onSubmit = onSubmitSearch,
+                    onClear = onClearQuery,
+                    onPressMic = onStartPushToTalk,
+                    onReleaseMic = onStopPushToTalk,
+                    onFieldFocusedOrTapped = onOpenChatMode,
+                )
+
+                HomePermissionWarnings(state = state)
+
+                // 2x3 Category Grid
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.Spacing.s10),
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    ) {
+                        CategoryTile(
+                            label = stringResource(R.string.home_cat_people),
+                            iconRes = AppIcons.Drawables.CatPeople,
+                            onClick = onOpenPeople,
+                            modifier = Modifier.weight(1f),
+                        )
+                        CategoryTile(
+                            label = stringResource(R.string.home_cat_places),
+                            iconRes = AppIcons.Drawables.CatPlaces,
+                            onClick = { onOpenPhotosCategory(PhotoCategoryFilter.PLACES) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.Spacing.s10),
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    ) {
+                        CategoryTile(
+                            label = stringResource(R.string.home_cat_albums),
+                            iconRes = AppIcons.Drawables.CatAlbums,
+                            onClick = { onOpenPhotosCategory(PhotoCategoryFilter.ALBUMS) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        CategoryTile(
+                            label = stringResource(R.string.home_cat_dates),
+                            iconRes = AppIcons.Drawables.CatDates,
+                            onClick = { onOpenPhotosCategory(PhotoCategoryFilter.DATES) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.Spacing.s10),
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    ) {
+                        CategoryTile(
+                            label = stringResource(R.string.home_cat_gifs),
+                            iconRes = AppIcons.Drawables.CatGifs,
+                            onClick = { onOpenPhotosCategory(PhotoCategoryFilter.GIFS) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        CategoryTile(
+                            label = stringResource(R.string.home_cat_videos),
+                            iconRes = AppIcons.Drawables.CatVideos,
+                            onClick = { onOpenPhotosCategory(PhotoCategoryFilter.VIDEOS) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                // Recent Photos carousel
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_recent_photos),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = DesignTokens.LightColors.pureBlack.takeIf {
+                                MaterialTheme.colorScheme.background == DesignTokens.LightColors.background
+                            } ?: MaterialTheme.colorScheme.onBackground,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable(onClick = onOpenRecentSeeAll)
+                                .padding(DesignTokens.Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_see_all),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.ChevronRight),
+                                contentDescription = null,
+                                modifier = Modifier.size(DesignTokens.IconSize.sm),
+                            )
+                        }
+                    }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    ) {
+                        if (state.recentPhotos.isEmpty()) {
+                            items(5) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(
+                                            width = DesignTokens.ComponentSize.recentThumbWidth,
+                                            height = DesignTokens.ComponentSize.recentThumbHeight,
+                                        )
+                                        .clip(RoundedCornerShape(DesignTokens.Radii.sm))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                )
+                            }
+                        } else {
+                            items(state.recentPhotos, key = { it.id }) { photo ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(
+                                            width = DesignTokens.ComponentSize.recentThumbWidth,
+                                            height = DesignTokens.ComponentSize.recentThumbHeight,
+                                        )
+                                        .clip(RoundedCornerShape(DesignTokens.Radii.sm))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .clickable { onPhotoClick(photo.id) },
+                                ) {
+                                    if (photo.uri.isNotBlank()) {
+                                        AsyncImage(
+                                            model = photo.uri,
+                                            contentDescription = photo.city,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Recycle Bin & Vault utility rows
+                UtilityMenuRow(
+                    iconRes = AppIcons.Drawables.RecycleBin,
+                    label = stringResource(R.string.home_recycle_bin),
+                    onClick = onRecycleBinClick,
+                )
+                UtilityMenuRow(
+                    iconRes = AppIcons.Drawables.Vault,
+                    label = stringResource(R.string.home_vault),
+                    onClick = onVaultClick,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryTile(
+    label: String,
+    @DrawableRes iconRes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .height(DesignTokens.ComponentSize.categoryTileHeight)
+            .clip(RoundedCornerShape(DesignTokens.Radii.tile))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(DesignTokens.Spacing.s10),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Image(
+            painter = painterResource(id = iconRes),
+            contentDescription = label,
+            modifier = Modifier.size(DesignTokens.IconSize.category),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun UtilityMenuRow(
+    @DrawableRes iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = DesignTokens.Spacing.s10)
+            .height(DesignTokens.ComponentSize.utilityRowHeight)
+            .clip(RoundedCornerShape(DesignTokens.Radii.tile))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = DesignTokens.Spacing.xxl),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(19.dp),
+    ) {
+        Image(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(26.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Image(
+            painter = painterResource(id = AppIcons.Drawables.ChevronRight),
+            contentDescription = null,
+            modifier = Modifier.size(DesignTokens.IconSize.sm),
+        )
+    }
+}
+
+@Composable
+private fun ChatModeContent(
+    state: SearchUiState,
+    companionSkin: CompanionSkin,
+    onSettingsClick: () -> Unit,
+    onBackToHome: () -> Unit,
+    onToggleExpanded: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
+    onClearQuery: () -> Unit,
+    onStartPushToTalk: () -> Unit,
+    onStopPushToTalk: () -> Unit,
+    onOpenEditTranscript: () -> Unit,
+    onDismissTranscript: () -> Unit,
+    onSeeAllResults: () -> Unit,
+    onPhotoClick: (Long) -> Unit,
+) {
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (state.isChatExpanded) 180f else 0f,
+        animationSpec = tween(DesignTokens.Motion.normalMs),
+        label = "chevron_rotate",
+    )
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        PicaTopHeaderBar(
+            showAiSearchPill = false,
+            onAiSearchPillClick = {},
+            onSettingsClick = onSettingsClick,
+        )
+
+        AnimatedVisibility(visible = !state.isChatExpanded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(270.dp)
+                    .padding(horizontal = DesignTokens.Spacing.s15),
+            ) {
+                companionSkin.Render(
+                    expression = state.companionExpression,
+                    mouthOpen = state.mouthOpen,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = (-70).dp, y = 40.dp)
+                        .size(width = 320.dp, height = 340.dp),
+                )
+                PicaSpeechBubble(
+                    text = state.companionBubble,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(bottom = DesignTokens.Spacing.xl)
+                        .width(184.dp),
+                )
+            }
+        }
+
+        // Overlapping sheet with centered expand/collapse chevron pill
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 12.dp),
+                shape = RoundedCornerShape(
+                    topStart = DesignTokens.Radii.sheet,
+                    topEnd = DesignTokens.Radii.sheet,
+                ),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = DesignTokens.Spacing.s15, bottom = DesignTokens.Spacing.s10)
+                        .padding(horizontal = DesignTokens.Spacing.s15),
+                ) {
+                    // Header: "Pica AI Search" gradient + Back arrow
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .padding(horizontal = DesignTokens.Spacing.s15),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_title),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                brush = PicaphotoTheme.extendedColors.aiBrush,
+                            ),
+                        )
+                        IconButton(onClick = onBackToHome) {
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                                contentDescription = stringResource(R.string.action_back),
+                                modifier = Modifier.size(width = 18.dp, height = 16.dp),
+                            )
+                        }
+                    }
+
+                    // Chat transcript list
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = DesignTokens.Spacing.s10),
+                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                        contentPadding = PaddingValues(vertical = DesignTokens.Spacing.xs),
+                    ) {
+                        items(state.chatMessages, key = { it.id }) { msg ->
+                            when (msg) {
+                                is ChatMessage.CompanionPrompt -> {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        PicaChatAvatar()
+                                        Surface(
+                                            shape = RoundedCornerShape(DesignTokens.Radii.bubble),
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text(
+                                                text = msg.text,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(
+                                                    horizontal = DesignTokens.Spacing.s15,
+                                                    vertical = DesignTokens.Spacing.s10,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                                is ChatMessage.UserQuery -> {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(DesignTokens.Radii.bubble),
+                                            color = PicaphotoTheme.extendedColors.surfaceAccent,
+                                            modifier = Modifier.widthIn(max = 240.dp),
+                                        ) {
+                                            Text(
+                                                text = msg.text,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(
+                                                    horizontal = DesignTokens.Spacing.s15,
+                                                    vertical = DesignTokens.Spacing.s10,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                                is ChatMessage.PhotoResults -> {
+                                    ChatPhotoResultsBubble(
+                                        photos = msg.photos,
+                                        emptyMessage = msg.emptyMessage,
+                                        onPhotoClick = onPhotoClick,
+                                        onSeeAllClick = onSeeAllResults,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Status row ("Thinking..." / editable transcript chip / warnings)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+                    ) {
+                        if (state.isSearching) {
+                            Text(
+                                text = stringResource(R.string.chat_thinking),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        val transcript = state.voiceTranscript
+                        if (!transcript.isNullOrBlank()) {
+                            InputChip(
+                                selected = true,
+                                onClick = onOpenEditTranscript,
+                                label = {
+                                    Text(text = stringResource(R.string.search_transcript_label, transcript))
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = AppIcons.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(DesignTokens.IconSize.sm),
+                                    )
+                                },
+                                trailingIcon = {
+                                    IconButton(
+                                        onClick = onDismissTranscript,
+                                        modifier = Modifier.size(DesignTokens.IconSize.md),
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.Close,
+                                            contentDescription = stringResource(R.string.action_clear),
+                                            modifier = Modifier.size(DesignTokens.IconSize.sm),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                        HomePermissionWarnings(state = state)
+                    }
+
+                    PicaSearchInputRow(
+                        query = state.query,
+                        isListening = state.isListening,
+                        micEnabled = state.permissions.hasRecordAudio,
+                        onQueryChange = onQueryChange,
+                        onSubmit = onSubmitSearch,
+                        onClear = onClearQuery,
+                        onPressMic = onStartPushToTalk,
+                        onReleaseMic = onStopPushToTalk,
+                    )
+                }
+            }
+
+            // Centered expand/collapse chevron circle pill
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.background,
+                shadowElevation = DesignTokens.Elevation.low,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .size(DesignTokens.IconSize.chevronPill)
+                    .clickable(onClick = onToggleExpanded),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.ChevronUpPill),
+                        contentDescription = stringResource(R.string.chat_toggle_expand_cd),
+                        modifier = Modifier
+                            .size(DesignTokens.IconSize.chevronPill)
+                            .rotate(chevronRotation),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatPhotoResultsBubble(
+    photos: List<PhotoResult>,
+    emptyMessage: String?,
+    onPhotoClick: (Long) -> Unit,
+    onSeeAllClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PicaChatAvatar()
+        if (photos.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(DesignTokens.Radii.bubble),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = emptyMessage ?: stringResource(R.string.search_no_results_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(
+                        horizontal = DesignTokens.Spacing.s15,
+                        vertical = DesignTokens.Spacing.s10,
+                    ),
+                )
+            }
+        } else {
+            val previewPhotos = photos.take(6)
+            val overflow = (photos.size - 5).coerceAtLeast(0)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(DesignTokens.Radii.bubble),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(
+                            horizontal = DesignTokens.Spacing.s15,
+                            vertical = DesignTokens.Spacing.s10,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    ) {
+                        for (rowIndex in 0 until (previewPhotos.size + 2) / 3) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                            ) {
+                                for (col in 0 until 3) {
+                                    val idx = rowIndex * 3 + col
+                                    if (idx < previewPhotos.size) {
+                                        val isLastOverflow = idx == 5 && photos.size > 6
+                                        SquarePhotoTile(
+                                            photo = previewPhotos[idx],
+                                            placeholderColor = PicaphotoTheme.extendedColors.primarySoft,
+                                            overlayText = if (isLastOverflow) {
+                                                stringResource(R.string.chat_more_count, overflow)
+                                            } else {
+                                                null
+                                            },
+                                            onClick = {
+                                                if (isLastOverflow) {
+                                                    onSeeAllClick()
+                                                } else {
+                                                    onPhotoClick(previewPhotos[idx].id)
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(onClick = onSeeAllClick)
+                        .padding(DesignTokens.Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_see_all),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.ChevronRight),
+                        contentDescription = null,
+                        modifier = Modifier.size(DesignTokens.IconSize.sm),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeeAllSearchResultContent(
+    state: SearchUiState,
+    onBack: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onToggleFilter: () -> Unit,
+    onCycleSort: () -> Unit,
+    onCycleGrid: () -> Unit,
+    onPhotoClick: (Long) -> Unit,
+) {
+    val displayed = remember(state.results, state.resultSort, state.resultOnlyWithPlace) {
+        val filtered = if (state.resultOnlyWithPlace && state.permissions.hasMediaLocation) {
+            state.results.filter { !it.city.isNullOrBlank() || !it.placeName.isNullOrBlank() }
+        } else {
+            state.results
+        }
+        when (state.resultSort) {
+            SearchResultSort.RELEVANCE -> filtered
+            SearchResultSort.NEWEST -> filtered.sortedByDescending { it.dateTaken }
+            SearchResultSort.OLDEST -> filtered.sortedBy { it.dateTaken }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        PicaTopHeaderBar(
+            showAiSearchPill = false,
+            onAiSearchPillClick = {},
+            onSettingsClick = onSettingsClick,
+        )
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            shape = RoundedCornerShape(
+                topStart = DesignTokens.Radii.sheet,
+                topEnd = DesignTokens.Radii.sheet,
+            ),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = DesignTokens.Spacing.s15)
+                    .padding(horizontal = DesignTokens.Spacing.s15),
+                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+                ) {
+                    Text(
+                        text = stringResource(R.string.photos_search_result_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.Filter),
+                        contentDescription = stringResource(R.string.photos_filter_cd),
+                        modifier = Modifier
+                            .size(DesignTokens.IconSize.organizer)
+                            .clickable(onClick = onToggleFilter),
+                    )
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.Sort),
+                        contentDescription = stringResource(R.string.photos_sort_cd),
+                        modifier = Modifier
+                            .size(DesignTokens.IconSize.organizer)
+                            .clickable(onClick = onCycleSort),
+                    )
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.ViewGrid),
+                        contentDescription = stringResource(R.string.photos_grid_cd),
+                        modifier = Modifier
+                            .size(DesignTokens.IconSize.organizer)
+                            .clickable(onClick = onCycleGrid),
+                    )
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                        contentDescription = stringResource(R.string.action_back),
+                        modifier = Modifier
+                            .size(width = 18.dp, height = 16.dp)
+                            .clickable(onClick = onBack),
+                    )
+                }
+
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(state.resultGridColumns),
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    contentPadding = PaddingValues(
+                        start = DesignTokens.Spacing.s15,
+                        end = DesignTokens.Spacing.s15,
+                        bottom = DesignTokens.Spacing.lg,
+                    ),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    items(displayed, key = { it.id }) { photo ->
+                        SquarePhotoTile(
+                            photo = photo,
+                            onClick = { onPhotoClick(photo.id) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomePermissionWarnings(state: SearchUiState) {
     Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)) {
+        if (state.isDemoMode) {
+            AssistChip(
+                onClick = {},
+                label = { Text(text = stringResource(R.string.search_demo_chip)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = AppIcons.Sparkle,
+                        contentDescription = null,
+                        modifier = Modifier.size(DesignTokens.IconSize.sm),
+                    )
+                },
+            )
+        }
         if (!state.permissions.canReadPhotos) {
             StatusBanner(
                 icon = AppIcons.Warning,
@@ -200,161 +1009,6 @@ private fun SearchPermissionBanners(state: SearchUiState) {
                 icon = AppIcons.MicOff,
                 text = stringResource(R.string.search_mic_disabled_banner),
             )
-        }
-    }
-}
-
-@Composable
-private fun SearchInputBar(
-    query: String,
-    isListening: Boolean,
-    micEnabled: Boolean,
-    onQueryChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onClear: () -> Unit,
-    onPressMic: () -> Unit,
-    onReleaseMic: () -> Unit,
-) {
-    val micCd = stringResource(R.string.search_mic_cd)
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
-    ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f),
-            shape = MaterialTheme.shapes.large,
-            singleLine = true,
-            placeholder = {
-                Text(
-                    text = if (isListening) {
-                        stringResource(R.string.search_mic_listening)
-                    } else {
-                        stringResource(R.string.search_placeholder)
-                    },
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = AppIcons.Search,
-                    contentDescription = null,
-                )
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = onClear) {
-                        Icon(
-                            imageVector = AppIcons.Close,
-                            contentDescription = stringResource(R.string.search_clear_cd),
-                        )
-                    }
-                }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-        )
-
-        val micBg = when {
-            !micEnabled -> MaterialTheme.colorScheme.surfaceVariant
-            isListening -> MaterialTheme.colorScheme.secondary
-            else -> MaterialTheme.colorScheme.primary
-        }
-        val micFg = when {
-            !micEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
-            isListening -> MaterialTheme.colorScheme.onSecondary
-            else -> MaterialTheme.colorScheme.onPrimary
-        }
-
-        Surface(
-            shape = DesignTokens.PillShape,
-            color = micBg,
-            tonalElevation = DesignTokens.Elevation.medium,
-            modifier = Modifier
-                .size(DesignTokens.ComponentSize.micButton)
-                .semantics { contentDescription = micCd }
-                .pointerInput(micEnabled) {
-                    if (micEnabled) {
-                        detectTapGestures(
-                            onPress = {
-                                onPressMic()
-                                tryAwaitRelease()
-                                onReleaseMic()
-                            },
-                        )
-                    }
-                },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (micEnabled) AppIcons.Mic else AppIcons.MicOff,
-                    contentDescription = null,
-                    tint = micFg,
-                    modifier = Modifier.size(DesignTokens.IconSize.md),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchResultsArea(
-    state: SearchUiState,
-    onPhotoClick: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier = modifier.fillMaxWidth()) {
-        when {
-            state.isSearching -> {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-            }
-            !state.hasSearched -> {
-                val body = if (state.indexedPhotoCount == 0) {
-                    stringResource(R.string.search_no_photos_indexed)
-                } else {
-                    stringResource(R.string.search_empty_body)
-                }
-                EmptyStateCard(
-                    icon = AppIcons.Search,
-                    title = stringResource(R.string.search_empty_title),
-                    body = body,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-            state.results.isEmpty() -> {
-                EmptyStateCard(
-                    icon = AppIcons.PhotoLibrary,
-                    title = stringResource(R.string.search_no_results_title),
-                    body = stringResource(R.string.search_no_results_body),
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-            else -> {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Text(
-                        text = stringResource(R.string.search_results_count, state.results.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = DesignTokens.Spacing.sm),
-                    )
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(DesignTokens.ComponentSize.gridMinCell),
-                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
-                        contentPadding = PaddingValues(bottom = DesignTokens.Spacing.lg),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(state.results, key = { it.id }) { photo ->
-                            PhotoTile(
-                                photo = photo,
-                                onClick = { onPhotoClick(photo.id) },
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -390,46 +1044,170 @@ private fun EditTranscriptDialog(
     )
 }
 
-@Preview(showBackground = true, name = "Search Light")
+@Preview(showBackground = true, name = "Home (9:54)")
 @Composable
-private fun SearchLightPreview() {
+private fun HomeLightPreview() {
     PicaphotoTheme(darkTheme = false) {
         SearchScreen(
-            state = PreviewFixtures.sampleSearchState,
+            state = PreviewFixtures.sampleHomeState,
             companionSkin = MockupCompanionSkin,
             onQueryChange = {},
             onSubmitSearch = {},
             onClearQuery = {},
+            onOpenChatMode = {},
+            onExitChatMode = {},
+            onToggleChatExpanded = {},
+            onOpenSeeAllResults = {},
+            onCloseSeeAllResults = {},
+            onCycleResultSort = {},
+            onToggleResultPlaceFilter = {},
+            onCycleResultGridColumns = {},
             onStartPushToTalk = {},
             onStopPushToTalk = {},
             onEditTranscript = {},
             onDismissTranscript = {},
             onPhotoClick = {},
+            onOpenSettings = {},
+            onOpenPeople = {},
+            onOpenPhotosCategory = {},
+            onOpenRecentSeeAll = {},
+            onRecycleBinClick = {},
+            onVaultClick = {},
         )
     }
 }
 
-@Preview(showBackground = true, name = "Search Dark")
+@Preview(showBackground = true, name = "Chat Mode (37:870)")
 @Composable
-private fun SearchDarkPreview() {
-    PicaphotoTheme(darkTheme = true) {
+private fun ChatModeLightPreview() {
+    PicaphotoTheme(darkTheme = false) {
         SearchScreen(
-            state = PreviewFixtures.sampleSearchState.copy(
-                results = emptyList(),
-                permissions = PreviewFixtures.samplePermissions.copy(
-                    hasMediaLocation = false,
-                    hasRecordAudio = false,
-                ),
+            state = PreviewFixtures.sampleChatModeState,
+            companionSkin = MockupCompanionSkin,
+            onQueryChange = {},
+            onSubmitSearch = {},
+            onClearQuery = {},
+            onOpenChatMode = {},
+            onExitChatMode = {},
+            onToggleChatExpanded = {},
+            onOpenSeeAllResults = {},
+            onCloseSeeAllResults = {},
+            onCycleResultSort = {},
+            onToggleResultPlaceFilter = {},
+            onCycleResultGridColumns = {},
+            onStartPushToTalk = {},
+            onStopPushToTalk = {},
+            onEditTranscript = {},
+            onDismissTranscript = {},
+            onPhotoClick = {},
+            onOpenSettings = {},
+            onOpenPeople = {},
+            onOpenPhotosCategory = {},
+            onOpenRecentSeeAll = {},
+            onRecycleBinClick = {},
+            onVaultClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Search Result (44:1447)")
+@Composable
+private fun SearchResultExpandedPreview() {
+    PicaphotoTheme(darkTheme = false) {
+        SearchScreen(
+            state = PreviewFixtures.sampleSearchResultsState,
+            companionSkin = MockupCompanionSkin,
+            onQueryChange = {},
+            onSubmitSearch = {},
+            onClearQuery = {},
+            onOpenChatMode = {},
+            onExitChatMode = {},
+            onToggleChatExpanded = {},
+            onOpenSeeAllResults = {},
+            onCloseSeeAllResults = {},
+            onCycleResultSort = {},
+            onToggleResultPlaceFilter = {},
+            onCycleResultGridColumns = {},
+            onStartPushToTalk = {},
+            onStopPushToTalk = {},
+            onEditTranscript = {},
+            onDismissTranscript = {},
+            onPhotoClick = {},
+            onOpenSettings = {},
+            onOpenPeople = {},
+            onOpenPhotosCategory = {},
+            onOpenRecentSeeAll = {},
+            onRecycleBinClick = {},
+            onVaultClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "See All Search Result (44:1591)")
+@Composable
+private fun SeeAllSearchResultPreview() {
+    PicaphotoTheme(darkTheme = false) {
+        SearchScreen(
+            state = PreviewFixtures.sampleSearchResultsState.copy(
+                results = PreviewFixtures.sampleResults,
+                isViewingAllResults = true,
             ),
             companionSkin = MockupCompanionSkin,
             onQueryChange = {},
             onSubmitSearch = {},
             onClearQuery = {},
+            onOpenChatMode = {},
+            onExitChatMode = {},
+            onToggleChatExpanded = {},
+            onOpenSeeAllResults = {},
+            onCloseSeeAllResults = {},
+            onCycleResultSort = {},
+            onToggleResultPlaceFilter = {},
+            onCycleResultGridColumns = {},
             onStartPushToTalk = {},
             onStopPushToTalk = {},
             onEditTranscript = {},
             onDismissTranscript = {},
             onPhotoClick = {},
+            onOpenSettings = {},
+            onOpenPeople = {},
+            onOpenPhotosCategory = {},
+            onOpenRecentSeeAll = {},
+            onRecycleBinClick = {},
+            onVaultClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Home Dark")
+@Composable
+private fun HomeDarkPreview() {
+    PicaphotoTheme(darkTheme = true) {
+        SearchScreen(
+            state = PreviewFixtures.sampleHomeState,
+            companionSkin = MockupCompanionSkin,
+            onQueryChange = {},
+            onSubmitSearch = {},
+            onClearQuery = {},
+            onOpenChatMode = {},
+            onExitChatMode = {},
+            onToggleChatExpanded = {},
+            onOpenSeeAllResults = {},
+            onCloseSeeAllResults = {},
+            onCycleResultSort = {},
+            onToggleResultPlaceFilter = {},
+            onCycleResultGridColumns = {},
+            onStartPushToTalk = {},
+            onStopPushToTalk = {},
+            onEditTranscript = {},
+            onDismissTranscript = {},
+            onPhotoClick = {},
+            onOpenSettings = {},
+            onOpenPeople = {},
+            onOpenPhotosCategory = {},
+            onOpenRecentSeeAll = {},
+            onRecycleBinClick = {},
+            onVaultClick = {},
         )
     }
 }

@@ -3,8 +3,9 @@ package com.picaphoto.ui.companion
 import android.content.Context
 
 /**
- * Automatically selects [SpriteCompanionSkin] when ALL six sprite drawables are present
- * in res/drawable-nodpi; otherwise falls back to [MockupCompanionSkin].
+ * Automatically selects [SpriteCompanionSkin] when all six `companion_*` drawables exist,
+ * else [PicaFigmaCompanionSkin] when Figma sprites (`pica_eyes_open`, `pica_eyes_closed`) exist,
+ * otherwise falls back to [MockupCompanionSkin].
  */
 object CompanionSkinProvider {
 
@@ -18,24 +19,41 @@ object CompanionSkinProvider {
     )
 
     const val OPTIONAL_MOUTH_OVERLAY_NAME = "companion_mouth_open"
+    const val FIGMA_OPEN_EYES_NAME = "pica_eyes_open"
+    const val FIGMA_CLOSED_EYES_NAME = "pica_eyes_closed"
 
     fun resolve(context: Context): CompanionSkin {
         val resources = context.resources
         val pkg = context.packageName
 
         val resolved = LinkedHashMap<CompanionExpression, Int>(REQUIRED_DRAWABLE_NAMES.size)
+        var hasAllSix = true
         for ((expression, name) in REQUIRED_DRAWABLE_NAMES) {
             val id = resources.getIdentifier(name, "drawable", pkg)
             if (id == 0) {
-                return MockupCompanionSkin
+                hasAllSix = false
+                break
             }
             resolved[expression] = id
         }
 
-        val mouthOverlayId = resources.getIdentifier(OPTIONAL_MOUTH_OVERLAY_NAME, "drawable", pkg)
-        return SpriteCompanionSkin(
-            expressionResIds = resolved,
-            mouthOpenResId = mouthOverlayId,
-        )
+        if (hasAllSix) {
+            val mouthOverlayId = resources.getIdentifier(OPTIONAL_MOUTH_OVERLAY_NAME, "drawable", pkg)
+            return SpriteCompanionSkin(
+                expressionResIds = resolved,
+                mouthOpenResId = mouthOverlayId,
+            )
+        }
+
+        val openId = resources.getIdentifier(FIGMA_OPEN_EYES_NAME, "drawable", pkg)
+        val closedId = resources.getIdentifier(FIGMA_CLOSED_EYES_NAME, "drawable", pkg)
+        if (openId != 0 && closedId != 0) {
+            return PicaFigmaCompanionSkin(
+                openEyesResId = openId,
+                closedEyesResId = closedId,
+            )
+        }
+
+        return MockupCompanionSkin
     }
 }

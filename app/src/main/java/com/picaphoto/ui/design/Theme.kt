@@ -74,6 +74,15 @@ private val LightExtendedColors = ExtendedColors(
     onWarningContainer = DesignTokens.LightColors.onWarningContainer,
     successContainer = DesignTokens.LightColors.successContainer,
     onSuccessContainer = DesignTokens.LightColors.onSuccessContainer,
+    surfaceAccent = DesignTokens.LightColors.secondaryContainer,
+    mutedText = DesignTokens.LightColors.mutedText,
+    avatarBg = DesignTokens.LightColors.avatarViolet,
+    primarySoft = DesignTokens.LightColors.tertiaryContainer,
+    heroTextBrush = DesignTokens.Gradients.heroText,
+    buttonBrush = DesignTokens.Gradients.properButton,
+    aiBrush = DesignTokens.Gradients.aiAccent,
+    headerScrimBrush = DesignTokens.Gradients.headerScrim,
+    cameraWordmarkBrush = DesignTokens.Gradients.cameraWordmark,
 )
 
 private val DarkExtendedColors = ExtendedColors(
@@ -81,6 +90,15 @@ private val DarkExtendedColors = ExtendedColors(
     onWarningContainer = DesignTokens.DarkColors.onWarningContainer,
     successContainer = DesignTokens.DarkColors.successContainer,
     onSuccessContainer = DesignTokens.DarkColors.onSuccessContainer,
+    surfaceAccent = DesignTokens.DarkColors.secondaryContainer,
+    mutedText = DesignTokens.DarkColors.onSurfaceVariant,
+    avatarBg = DesignTokens.LightColors.avatarViolet,
+    primarySoft = DesignTokens.DarkColors.tertiaryContainer,
+    heroTextBrush = DesignTokens.Gradients.heroText,
+    buttonBrush = DesignTokens.Gradients.properButton,
+    aiBrush = DesignTokens.Gradients.aiAccent,
+    headerScrimBrush = DesignTokens.Gradients.headerScrim,
+    cameraWordmarkBrush = DesignTokens.Gradients.cameraWordmark,
 )
 
 val LocalExtendedColors = staticCompositionLocalOf { LightExtendedColors }

@@ -1,5 +1,8 @@
 package com.picaphoto.ui.screens
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,25 +11,39 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.picaphoto.R
 import com.picaphoto.domain.PhotoDetail
@@ -37,35 +54,64 @@ import com.picaphoto.ui.design.PicaphotoTheme
 import java.text.DateFormat
 import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/**
+ * Implements Figma "Photo View" (node 44:1669) with prev/next arrows, Share, Info sheet, and Delete.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PhotoViewerScreen(
     detail: PhotoDetail?,
     hasLocationPermission: Boolean,
+    hasPrev: Boolean = false,
+    hasNext: Boolean = false,
+    onPrevPhoto: () -> Unit = {},
+    onNextPhoto: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onDelete: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(R.string.viewer_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = AppIcons.Back,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
+    var showInfoSheet by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Light top header: gradient "PicaPhoto" + purple settings gear
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(DesignTokens.ComponentSize.headerHeight)
+                .padding(horizontal = DesignTokens.Spacing.s30),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    brush = PicaphotoTheme.extendedColors.buttonBrush,
+                ),
             )
-        },
-    ) { innerPadding ->
+            Image(
+                painter = painterResource(id = AppIcons.Drawables.SettingsPurple),
+                contentDescription = stringResource(R.string.nav_settings),
+                modifier = Modifier
+                    .size(DesignTokens.IconSize.settings)
+                    .clickable(onClick = onSettingsClick),
+            )
+        }
+
         if (detail == null) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                    .fillMaxWidth()
+                    .weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
                 EmptyStateCard(
@@ -74,34 +120,163 @@ fun PhotoViewerScreen(
                     body = "",
                 )
             }
-            return@Scaffold
+            return@Column
         }
 
-        Column(
+        // Photo stage with back button and prev/next pill chevrons
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = DesignTokens.Spacing.s10),
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(DesignTokens.Spacing.md),
+                    .align(Alignment.TopStart)
+                    .padding(start = DesignTokens.Spacing.s10, top = DesignTokens.Spacing.xs)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
-                AsyncImage(
-                    model = detail.uri,
-                    contentDescription = stringResource(R.string.viewer_title),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.BackPurple),
+                    contentDescription = stringResource(R.string.action_back),
+                    modifier = Modifier.size(width = 18.dp, height = 16.dp),
                 )
             }
 
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = DesignTokens.Spacing.sm)
+                    .fillMaxWidth()
+                    .height(DesignTokens.ComponentSize.photoStageHeight)
+                    .clip(RoundedCornerShape(DesignTokens.Radii.viewerPhoto))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (detail.uri.isNotBlank()) {
+                    AsyncImage(
+                        model = detail.uri,
+                        contentDescription = stringResource(R.string.viewer_title),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.SampleLakeDusk),
+                        contentDescription = stringResource(R.string.viewer_title),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
+            if (hasPrev) {
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.ChevronRightPill),
+                    contentDescription = stringResource(R.string.viewer_prev_cd),
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(29.dp)
+                        .rotate(-90f)
+                        .clickable(onClick = onPrevPhoto),
+                )
+            }
+
+            if (hasNext) {
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.ChevronRightPill),
+                    contentDescription = stringResource(R.string.viewer_next_cd),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(29.dp)
+                        .rotate(90f)
+                        .clickable(onClick = onNextPhoto),
+                )
+            }
+        }
+
+        // Bottom Photo Actions bar: Share, Info, Delete
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(DesignTokens.ComponentSize.photoActionBarHeight)
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 48.dp, vertical = DesignTokens.Spacing.md),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(id = AppIcons.Drawables.PhotoShare),
+                contentDescription = stringResource(R.string.viewer_share),
+                modifier = Modifier
+                    .size(DesignTokens.ComponentSize.photoActionButton)
+                    .clip(CircleShape)
+                    .clickable(onClick = onShare),
+            )
+            Image(
+                painter = painterResource(id = AppIcons.Drawables.PhotoInfo),
+                contentDescription = stringResource(R.string.viewer_info),
+                modifier = Modifier
+                    .size(DesignTokens.ComponentSize.photoActionButton)
+                    .clip(CircleShape)
+                    .clickable { showInfoSheet = true },
+            )
+            Image(
+                painter = painterResource(id = AppIcons.Drawables.PhotoDelete),
+                contentDescription = stringResource(R.string.viewer_delete),
+                modifier = Modifier
+                    .size(DesignTokens.ComponentSize.photoActionButton)
+                    .clip(CircleShape)
+                    .clickable { confirmDelete = true },
+            )
+        }
+    }
+
+    if (showInfoSheet && detail != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showInfoSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.background,
+            shape = RoundedCornerShape(
+                topStart = DesignTokens.Radii.sheet,
+                topEnd = DesignTokens.Radii.sheet,
+            ),
+        ) {
             PhotoMetadataSheet(
                 detail = detail,
                 hasLocationPermission = hasLocationPermission,
             )
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(text = stringResource(R.string.viewer_delete_confirm_title)) },
+            text = { Text(text = stringResource(R.string.viewer_delete_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete()
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -131,7 +306,7 @@ private fun PhotoMetadataSheet(
             .padding(DesignTokens.Spacing.lg),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
     ) {
         Column(
@@ -233,25 +408,29 @@ private fun MetadataRow(
     }
 }
 
-@Preview(showBackground = true, name = "Photo Viewer Light")
+@Preview(showBackground = true, name = "Photo View (44:1669)")
 @Composable
 private fun PhotoViewerLightPreview() {
     PicaphotoTheme(darkTheme = false) {
         PhotoViewerScreen(
             detail = PreviewFixtures.samplePhotoDetail,
             hasLocationPermission = true,
+            hasPrev = true,
+            hasNext = true,
             onBack = {},
         )
     }
 }
 
-@Preview(showBackground = true, name = "Photo Viewer Dark")
+@Preview(showBackground = true, name = "Photo View Dark")
 @Composable
 private fun PhotoViewerDarkPreview() {
     PicaphotoTheme(darkTheme = true) {
         PhotoViewerScreen(
             detail = PreviewFixtures.samplePhotoDetail,
             hasLocationPermission = false,
+            hasPrev = true,
+            hasNext = false,
             onBack = {},
         )
     }

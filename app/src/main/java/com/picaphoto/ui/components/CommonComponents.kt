@@ -1,9 +1,14 @@
 package com.picaphoto.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,10 +16,20 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,65 +37,444 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.picaphoto.R
 import com.picaphoto.domain.PhotoResult
-import com.picaphoto.ui.companion.CompanionExpression
-import com.picaphoto.ui.companion.CompanionSkin
+import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
-import java.text.DateFormat
-import java.util.Date
+
+enum class PicaNavTab {
+    PHOTOS,
+    HOME,
+    CAMERA,
+}
 
 @Composable
-fun CompanionBannerCard(
-    skin: CompanionSkin,
-    expression: CompanionExpression,
-    mouthOpen: Float,
-    bubbleText: String,
+fun PicaCherryBackdrop(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Image(
+            painter = painterResource(id = AppIcons.Drawables.HeaderCherryBg),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(430.dp),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(430.dp)
+                .background(PicaphotoTheme.extendedColors.headerScrimBrush),
+        )
+        content()
+    }
+}
+
+@Composable
+fun PicaTopHeaderBar(
+    showAiSearchPill: Boolean,
+    onAiSearchPillClick: () -> Unit,
+    onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            width = DesignTokens.ComponentSize.borderThin,
-            color = MaterialTheme.colorScheme.outlineVariant,
-        ),
-        tonalElevation = DesignTokens.Elevation.low,
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .height(DesignTokens.ComponentSize.headerHeight)
+            .padding(horizontal = DesignTokens.Spacing.s30),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.background,
+        )
+
+        if (showAiSearchPill) {
+            Row(
+                modifier = Modifier
+                    .height(DesignTokens.ComponentSize.aiPillHeight)
+                    .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
+                    .background(PicaphotoTheme.extendedColors.aiBrush)
+                    .clickable(onClick = onAiSearchPillClick)
+                    .padding(horizontal = DesignTokens.Spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+            ) {
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.SearchWhite),
+                    contentDescription = null,
+                    modifier = Modifier.size(DesignTokens.IconSize.sm),
+                )
+                Text(
+                    text = stringResource(R.string.home_search_pill),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.background,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        Image(
+            painter = painterResource(id = AppIcons.Drawables.SettingsGear),
+            contentDescription = stringResource(R.string.nav_settings),
+            modifier = Modifier
+                .size(DesignTokens.IconSize.settings)
+                .clickable(onClick = onSettingsClick),
+        )
+    }
+}
+
+@Composable
+fun PicaBottomNavBar(
+    selectedTab: PicaNavTab?,
+    onSelectPhotos: () -> Unit,
+    onSelectHome: () -> Unit,
+    onSelectCamera: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
+    ) {
+        HorizontalDivider(
+            thickness = DesignTokens.ComponentSize.borderThin,
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(DesignTokens.Spacing.md),
+                .height(DesignTokens.ComponentSize.navBarHeight)
+                .padding(horizontal = DesignTokens.Spacing.s15),
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s30, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            skin.Render(
-                expression = expression,
-                mouthOpen = mouthOpen,
-                modifier = Modifier.size(DesignTokens.ComponentSize.companionCompact),
+            PicaNavBarItem(
+                label = stringResource(R.string.nav_photos),
+                iconRes = if (selectedTab == PicaNavTab.PHOTOS) {
+                    AppIcons.Drawables.NavPhotosActive
+                } else {
+                    AppIcons.Drawables.NavPhotosInactive
+                },
+                selected = selectedTab == PicaNavTab.PHOTOS,
+                onClick = onSelectPhotos,
             )
-            Spacer(modifier = Modifier.width(DesignTokens.Spacing.md))
-            Surface(
+            PicaNavBarItem(
+                label = stringResource(R.string.nav_home),
+                iconRes = if (selectedTab == PicaNavTab.HOME) {
+                    AppIcons.Drawables.NavHomeActive
+                } else {
+                    AppIcons.Drawables.NavHomeInactive
+                },
+                selected = selectedTab == PicaNavTab.HOME,
+                onClick = onSelectHome,
+            )
+            PicaNavBarItem(
+                label = stringResource(R.string.nav_camera),
+                iconRes = if (selectedTab == PicaNavTab.CAMERA) {
+                    AppIcons.Drawables.NavCameraActive
+                } else {
+                    AppIcons.Drawables.NavCamera
+                },
+                selected = selectedTab == PicaNavTab.CAMERA,
+                onClick = onSelectCamera,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PicaNavBarItem(
+    label: String,
+    @DrawableRes iconRes: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(DesignTokens.ComponentSize.navItemWidth)
+            .height(DesignTokens.ComponentSize.navBarHeight)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Image(
+            painter = painterResource(id = iconRes),
+            contentDescription = label,
+            modifier = Modifier.size(DesignTokens.IconSize.lg),
+        )
+        if (selected) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.merge(
+                    TextStyle(brush = PicaphotoTheme.extendedColors.buttonBrush),
+                ),
+            )
+        } else {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = PicaphotoTheme.extendedColors.mutedText,
+            )
+        }
+    }
+}
+
+@Composable
+fun PicaSpeechBubble(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        Image(
+            painter = painterResource(id = AppIcons.Drawables.BubbleTail),
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = (-10).dp, y = (-12).dp)
+                .size(width = 22.dp, height = 21.dp),
+        )
+        Surface(
+            shape = RoundedCornerShape(DesignTokens.Radii.speech),
+            color = MaterialTheme.colorScheme.background,
+            shadowElevation = DesignTokens.Elevation.bubble,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(DesignTokens.Spacing.s20),
+            )
+        }
+    }
+}
+
+@Composable
+fun PicaSearchInputRow(
+    query: String,
+    isListening: Boolean,
+    micEnabled: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onClear: () -> Unit,
+    onPressMic: () -> Unit,
+    onReleaseMic: () -> Unit,
+    onFieldFocusedOrTapped: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val micCd = stringResource(R.string.search_mic_cd)
+    val placeholder = if (isListening) {
+        stringResource(R.string.search_mic_listening)
+    } else {
+        stringResource(R.string.home_search_placeholder)
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = DesignTokens.Spacing.s10),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(DesignTokens.ComponentSize.searchBoxHeight)
+                .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(
+                    if (onFieldFocusedOrTapped != null) {
+                        Modifier.clickable(onClick = onFieldFocusedOrTapped)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = DesignTokens.Spacing.s10),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+        ) {
+            Box(
+                modifier = Modifier.width(40.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.SearchPurple),
+                    contentDescription = null,
+                    modifier = Modifier.size(DesignTokens.IconSize.search),
+                )
+            }
+
+            Box(
                 modifier = Modifier.weight(1f),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.primaryContainer,
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = onClear,
+                    modifier = Modifier.size(DesignTokens.IconSize.md),
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Close,
+                        contentDescription = stringResource(R.string.search_clear_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(DesignTokens.IconSize.sm),
+                    )
+                }
+            }
+        }
+
+        val micBg = when {
+            !micEnabled -> MaterialTheme.colorScheme.surfaceVariant
+            isListening -> MaterialTheme.colorScheme.secondary
+            else -> MaterialTheme.colorScheme.primary
+        }
+
+        Box(
+            modifier = Modifier
+                .size(DesignTokens.ComponentSize.micButton)
+                .clip(CircleShape)
+                .background(micBg)
+                .semantics { contentDescription = micCd }
+                .pointerInput(micEnabled) {
+                    if (micEnabled) {
+                        detectTapGestures(
+                            onPress = {
+                                onPressMic()
+                                tryAwaitRelease()
+                                onReleaseMic()
+                            },
+                        )
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (micEnabled) {
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.MicWhite),
+                    contentDescription = null,
+                    modifier = Modifier.size(width = 18.dp, height = DesignTokens.IconSize.mic),
+                )
+            } else {
+                Icon(
+                    imageVector = AppIcons.MicOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(DesignTokens.IconSize.md),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun PicaChatAvatar(
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(DesignTokens.ComponentSize.chatAvatar)
+            .clip(CircleShape)
+            .background(PicaphotoTheme.extendedColors.avatarBg),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Image(
+            painter = painterResource(id = AppIcons.Drawables.PicaEyesClosed),
+            contentDescription = stringResource(R.string.companion_avatar_cd),
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+fun SquarePhotoTile(
+    photo: PhotoResult,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    placeholderColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    overlayText: String? = null,
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(DesignTokens.Radii.sm))
+            .background(placeholderColor)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (photo.uri.isNotBlank()) {
+            AsyncImage(
+                model = photo.uri,
+                contentDescription = photo.city ?: stringResource(R.string.viewer_title),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (overlayText != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = bubbleText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(
-                        horizontal = DesignTokens.Spacing.md,
-                        vertical = DesignTokens.Spacing.sm,
-                    ),
+                    text = overlayText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.background,
                 )
             }
         }
@@ -161,64 +555,14 @@ fun EmptyStateCard(
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(DesignTokens.Spacing.xs))
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-fun PhotoTile(
-    photo: PhotoResult,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val formattedDate = if (photo.dateTaken > 0L) {
-        DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(photo.dateTaken))
-    } else {
-        stringResource(R.string.viewer_unknown_date)
-    }
-
-    Surface(
-        modifier = modifier
-            .aspectRatio(1f)
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = photo.uri,
-                contentDescription = stringResource(R.string.search_photo_cd, formattedDate),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+        if (body.isNotBlank()) {
+            Spacer(modifier = Modifier.height(DesignTokens.Spacing.xs))
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
-            if (!photo.city.isNullOrBlank()) {
-                Surface(
-                    shape = MaterialTheme.shapes.extraSmall,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(DesignTokens.Spacing.xs),
-                ) {
-                    Text(
-                        text = photo.city,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(
-                            horizontal = DesignTokens.Spacing.xs,
-                            vertical = DesignTokens.Spacing.xxs,
-                        ),
-                    )
-                }
-            }
         }
     }
 }

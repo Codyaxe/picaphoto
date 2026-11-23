@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Picaphoto</string>
+    <string name="app_name">PicaPhoto</string>
 
     <!-- Navigation -->
+    <string name="nav_photos">Photos</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_camera">Camera</string>
     <string name="nav_search">Search</string>
     <string name="nav_indexing">Indexing</string>
     <string name="nav_people">People</string>
@@ -20,8 +23,11 @@
     <string name="action_close">Close</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_title">Welcome to Picaphoto</string>
-    <string name="onboarding_subtitle">Search your gallery naturally, 100%% offline on your device.</string>
+    <string name="onboarding_title">PicaPhoto</string>
+    <string name="onboarding_subtitle">Offline AI photo search</string>
+    <string name="onboarding_get_started">Get Started</string>
+    <string name="onboarding_permissions_title">Private On-Device Permissions</string>
+    <string name="onboarding_permissions_subtitle">Everything runs 100%% offline on your phone.</string>
     <string name="perm_photos_title">Photo Gallery Access</string>
     <string name="perm_photos_desc">Required to index and search your on-device photos. Everything stays private on your phone.</string>
     <string name="perm_photos_partial">Partial access granted. Only selected photos will be indexed.</string>
@@ -32,13 +38,75 @@
     <string name="perm_status_granted">Granted</string>
     <string name="perm_status_partial">Partial</string>
     <string name="perm_status_denied">Not granted</string>
-    <string name="onboarding_start_button">Start Searching</string>
+    <string name="onboarding_start_button">Continue to PicaPhoto</string>
     <string name="onboarding_request_photos">Allow Photos</string>
     <string name="onboarding_request_location">Allow Location Metadata</string>
     <string name="onboarding_request_mic">Allow Microphone</string>
 
-    <!-- Search -->
-    <string name="search_placeholder">Describe a photo, place, person, or date…</string>
+    <!-- Home / Chat / Search -->
+    <string name="home_greeting_bubble">Hello! I’m Pica, your offline AI Companion.\n\nTell me a memory and I’ll find the photos for you!</string>
+    <string name="home_rummaging_bubble">*rummaging through your albums*</string>
+    <string name="home_search_placeholder">Search your photos or chat pica…</string>
+    <string name="home_search_pill">Search w/ Pica…</string>
+    <string name="home_cat_people">People</string>
+    <string name="home_cat_places">Places</string>
+    <string name="home_cat_albums">Albums</string>
+    <string name="home_cat_dates">Dates</string>
+    <string name="home_cat_gifs">GIFs</string>
+    <string name="home_cat_videos">Videos</string>
+    <string name="home_recent_photos">Recent Photos</string>
+    <string name="home_see_all">See All</string>
+    <string name="home_recycle_bin">Recycle Bin</string>
+    <string name="home_vault">Vault</string>
+    <string name="chat_title">Pica AI Search</string>
+    <string name="chat_initial_prompt">Describe me the image you are looking for and I will search for it</string>
+    <string name="chat_thinking">Thinking…</string>
+    <string name="chat_more_count">%1$d+</string>
+    <string name="chat_toggle_expand_cd">Expand or collapse chat</string>
+    <string name="photos_all_title">All Photos</string>
+    <string name="photos_search_result_title">Search Result</string>
+    <string name="photos_places_title">Places</string>
+    <string name="photos_albums_title">All Albums</string>
+    <string name="album_name_fallback">Album</string>
+    <string name="album_count_format">%1$s (%2$d)</string>
+    <string name="photos_gifs_title">GIFs</string>
+    <string name="photos_videos_title">Videos</string>
+    <string name="voice_screen_prompt">Go ahead! Describe the photo you’re looking for.</string>
+    <string name="voice_screen_listening">I’m Listening…</string>
+    <string name="camera_capture_cd">Capture photo</string>
+    <string name="camera_last_photo_cd">Last photo taken</string>
+    <string name="camera_captured_notice">Photo captured and queued for indexing.</string>
+    <string name="viewer_share">Share</string>
+    <string name="viewer_info">Info</string>
+    <string name="viewer_delete">Delete</string>
+    <string name="viewer_prev_cd">Previous photo</string>
+    <string name="viewer_next_cd">Next photo</string>
+    <string name="viewer_delete_confirm_title">Remove photo from PicaPhoto index?</string>
+    <string name="viewer_delete_confirm_body">This removes the photo entry from PicaPhoto’s local search index.</string>
+    <string name="settings_offline_mode">Offline Mode</string>
+    <string name="settings_offline_mode_desc">All processing is on your device</string>
+    <string name="settings_photo_indexing">Photo Indexing</string>
+    <string name="settings_last_updated">Last updated: %1$s</string>
+    <string name="settings_privacy_permissions">Privacy &amp; Permissions</string>
+    <string name="settings_privacy_permissions_desc">Manage photo, microphone, and location access</string>
+    <string name="settings_about_title">About Picaphoto</string>
+    <string name="settings_version_offline">v%1$s (Offline)</string>
+    <string name="photos_empty_title">No photos yet</string>
+    <string name="photos_empty_body">Allow photo access or run Indexing to populate your gallery.</string>
+    <string name="photos_unknown_year">Undated</string>
+    <string name="photos_filter_cd">Filter photos</string>
+    <string name="photos_sort_cd">Sort photos</string>
+    <string name="photos_grid_cd">Change grid layout</string>
+    <string name="photos_filter_all">All</string>
+    <string name="photos_filter_with_place">With Place</string>
+    <string name="photos_sort_newest">Newest first</string>
+    <string name="photos_sort_oldest">Oldest first</string>
+    <string name="camera_unavailable_notice">No camera app found on this device.</string>
+    <string name="utility_vault_notice">Local Vault coming soon — your photos remain private on-device.</string>
+    <string name="utility_recycle_notice">System Recycle Bin is managed by your device gallery.</string>
+
+    <!-- Search states & banners -->
+    <string name="search_placeholder">Search your photos or chat pica…</string>
     <string name="search_submit_cd">Run search</string>
     <string name="search_clear_cd">Clear query</string>
     <string name="search_mic_cd">Hold to speak a search query</string>
@@ -75,6 +143,8 @@
     <string name="indexing_charging_only">Index only while charging</string>
     <string name="indexing_charging_only_desc">Saves battery by running heavy AI indexing when plugged in.</string>
     <string name="indexing_zero_photos">No photos found on this device.</string>
+    <string name="settings_open_indexing">Gallery Indexing Status</string>
+    <string name="settings_open_indexing_desc">View progress, pause/resume background scanning, and check speed.</string>
 
     <!-- Photo Viewer -->
     <string name="viewer_title">Photo Details</string>
@@ -138,14 +208,14 @@
     <string name="settings_debug_fake">Fallback</string>
 
     <!-- Companion Voice Lines -->
-    <string name="voice_greet">Hi! Tell me what photo you want to find.</string>
+    <string name="voice_greet">Hello! I’m Pica, your offline AI Companion.\n\nTell me a memory and I’ll find the photos for you!</string>
     <string name="voice_listening">I am listening! Go ahead.</string>
-    <string name="voice_searching">Looking through your memories…</string>
+    <string name="voice_searching">*rummaging through your albums*</string>
     <string name="voice_found_many">Found %1$d matching photos!</string>
     <string name="voice_found_few">Here are %1$d photos I found.</string>
     <string name="voice_not_found">Hmm, I could not find any matching photos.</string>
     <string name="voice_mic_denied">Microphone is off, so feel free to type your search.</string>
     <string name="voice_tts_missing">Offline voice is unavailable, so I will reply here in text.</string>
     <string name="voice_error">Oops, something went wrong. Want to try again?</string>
-    <string name="companion_avatar_cd">Picaphoto companion avatar</string>
+    <string name="companion_avatar_cd">Pica companion avatar</string>
 </resources>

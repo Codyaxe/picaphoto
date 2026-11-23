@@ -13,11 +13,16 @@ import com.picaphoto.domain.PhotoAccessLevel
 import com.picaphoto.domain.PhotoDetail
 import com.picaphoto.domain.PhotoResult
 import com.picaphoto.ui.companion.CompanionExpression
+import com.picaphoto.ui.viewmodel.AlbumSummary
+import com.picaphoto.ui.viewmodel.ChatMessage
 import com.picaphoto.ui.viewmodel.PeopleUiState
+import com.picaphoto.ui.viewmodel.PhotoCategoryFilter
+import com.picaphoto.ui.viewmodel.PhotoYearSection
+import com.picaphoto.ui.viewmodel.PhotosUiState
 import com.picaphoto.ui.viewmodel.SearchUiState
 import com.picaphoto.ui.viewmodel.SettingsUiState
 
-/** Fake data exclusively for @Preview composables so designers can review screens in Android Studio. */
+/** Fake data exclusively for @Preview composables so designers can review all screens in Android Studio. */
 object PreviewFixtures {
     val samplePermissions = PermissionSnapshot(
         photoAccess = PhotoAccessLevel.FULL,
@@ -25,24 +30,75 @@ object PreviewFixtures {
         hasRecordAudio = true,
     )
 
-    val sampleResults = listOf(
-        PhotoResult(1L, "", 1742000000000L, "Boracay, Aklan", "Boracay", 0.91f),
-        PhotoResult(2L, "", 1741500000000L, "Cebu City, Cebu", "Cebu City", 0.87f),
-        PhotoResult(3L, "", 1741000000000L, "Baguio, Benguet", "Baguio", 0.81f),
-        PhotoResult(4L, "", 1740500000000L, "Tagaytay, Cavite", "Tagaytay", 0.78f),
+    val sampleResults = List(19) { idx ->
+        PhotoResult(
+            id = (idx + 1).toLong(),
+            uri = "",
+            dateTaken = 1742000000000L - idx * 86_400_000L,
+            placeName = "Tokyo, JP",
+            city = "Tokyo",
+            score = 0.95f - idx * 0.02f,
+        )
+    }
+
+    val sampleHomeState = SearchUiState(
+        query = "",
+        results = emptyList(),
+        recentPhotos = sampleResults.take(5),
+        isChatMode = false,
+        companionExpression = CompanionExpression.HAPPY,
+        companionBubble = "Hello! I’m Pica, your offline AI Companion.\n\nTell me a memory and I’ll find the photos for you!",
+        isDemoMode = false,
+        permissions = samplePermissions,
     )
 
-    val sampleSearchState = SearchUiState(
-        query = "sunset at the beach with Ana",
-        results = sampleResults,
-        hasSearched = true,
-        indexedPhotoCount = 420,
-        voiceTranscript = "sunset at the beach with Ana",
-        companionExpression = CompanionExpression.HAPPY,
-        companionBubble = "Here are 4 photos I found with Ana in Boracay.",
-        mouthOpen = 0.25f,
-        isDemoMode = true,
+    val sampleChatModeState = SearchUiState(
+        query = "",
+        isChatMode = true,
+        isChatExpanded = false,
+        isSearching = true,
+        companionExpression = CompanionExpression.IDLE,
+        companionBubble = "*rummaging through your albums*",
+        chatMessages = listOf(
+            ChatMessage.CompanionPrompt("1", "Describe me the image you are looking for and I will search for it"),
+            ChatMessage.UserQuery("2", "I am looking for my photo where I was in Japan. UwU"),
+        ),
         permissions = samplePermissions,
+    )
+
+    val sampleSearchResultsState = SearchUiState(
+        query = "",
+        results = sampleResults.take(10),
+        isChatMode = true,
+        isChatExpanded = true,
+        hasSearched = true,
+        companionExpression = CompanionExpression.HAPPY,
+        companionBubble = "Found 10 matching photos!",
+        chatMessages = listOf(
+            ChatMessage.CompanionPrompt("1", "Describe me the image you are looking for and I will search for it"),
+            ChatMessage.UserQuery("2", "I am looking for my photo where I was in Japan. UwU"),
+            ChatMessage.PhotoResults("3", sampleResults.take(10)),
+        ),
+        permissions = samplePermissions,
+    )
+
+    val samplePhotosState = PhotosUiState(
+        category = PhotoCategoryFilter.ALL,
+        sections = listOf(
+            PhotoYearSection("2026", sampleResults.take(19)),
+            PhotoYearSection("2025", sampleResults.take(8)),
+        ),
+        totalCount = 27,
+        hasMediaLocation = true,
+    )
+
+    val sampleAlbumsState = PhotosUiState(
+        category = PhotoCategoryFilter.ALBUMS,
+        albums = List(8) { idx ->
+            AlbumSummary("album_$idx", "Album Name", "", sampleResults.take(4))
+        },
+        totalCount = 32,
+        hasMediaLocation = true,
     )
 
     val sampleIndexingState = IndexingUiState(
@@ -58,8 +114,8 @@ object PreviewFixtures {
         id = 1L,
         uri = "",
         dateTaken = 1742000000000L,
-        placeName = "Boracay, Aklan",
-        city = "Boracay",
+        placeName = "Tokyo, JP",
+        city = "Tokyo",
         people = listOf(
             PersonTag(1L, "Ana"),
             PersonTag(2L, null),
@@ -84,8 +140,8 @@ object PreviewFixtures {
             chargingOnlyIndexing = true,
             companionVoiceEnabled = true,
         ),
-        isDemoMode = true,
-        assets = AssetAvailability(false, false, false, false, false, false),
+        isDemoMode = false,
+        assets = AssetAvailability(true, true, true, true, true, true),
         perf = PerfSnapshot(
             lastSearchMs = 24.5,
             lastIndexPhotoMs = 188.2,
@@ -93,6 +149,7 @@ object PreviewFixtures {
             lastTranscriptDelayMs = 62.0,
             lastVoiceLineDelayMs = 14.1,
         ),
-        debugVisible = true,
+        lastScanAt = 1793671920000L,
+        debugVisible = false,
     )
 }

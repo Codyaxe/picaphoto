@@ -1,36 +1,55 @@
 package com.picaphoto.ui.screens
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.picaphoto.R
 import com.picaphoto.domain.PermissionSnapshot
 import com.picaphoto.domain.PhotoAccessLevel
-import com.picaphoto.ui.companion.CompanionExpression
 import com.picaphoto.ui.companion.CompanionSkin
 import com.picaphoto.ui.companion.MockupCompanionSkin
 import com.picaphoto.ui.components.PermissionStatusPill
@@ -38,6 +57,7 @@ import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnboardingScreen(
     permissions: PermissionSnapshot,
@@ -47,105 +67,208 @@ fun OnboardingScreen(
     onRequestMic: () -> Unit,
     onSkipOptional: () -> Unit,
     onContinue: () -> Unit,
+    initialShowPermissionsSheet: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
+    var showPermissionsSheet by remember { mutableStateOf(initialShowPermissionsSheet) }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // Full-bleed Figma onboarding artwork (cherry blossoms, hills, Pica)
+        Image(
+            painter = painterResource(id = AppIcons.Drawables.OnboardingBg),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.BottomCenter,
+            modifier = Modifier.fillMaxSize(),
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(DesignTokens.Spacing.lg),
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = DesignTokens.Spacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Spacer(modifier = Modifier.height(DesignTokens.Spacing.sm))
-            companionSkin.Render(
-                expression = if (permissions.canReadPhotos) CompanionExpression.HAPPY else CompanionExpression.IDLE,
-                mouthOpen = 0f,
-                modifier = Modifier.size(DesignTokens.ComponentSize.companionLarge),
-            )
-
-            Text(
-                text = stringResource(R.string.onboarding_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.onboarding_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-
-            PermissionExplanationCard(
-                icon = AppIcons.PhotoLibrary,
-                title = stringResource(R.string.perm_photos_title),
-                description = if (permissions.photoAccess == PhotoAccessLevel.PARTIAL) {
-                    stringResource(R.string.perm_photos_partial)
-                } else {
-                    stringResource(R.string.perm_photos_desc)
-                },
-                statusLabel = when (permissions.photoAccess) {
-                    PhotoAccessLevel.FULL -> stringResource(R.string.perm_status_granted)
-                    PhotoAccessLevel.PARTIAL -> stringResource(R.string.perm_status_partial)
-                    PhotoAccessLevel.NONE -> stringResource(R.string.perm_status_denied)
-                },
-                isGranted = permissions.photoAccess == PhotoAccessLevel.FULL,
-                isPartial = permissions.photoAccess == PhotoAccessLevel.PARTIAL,
-                actionLabel = stringResource(R.string.onboarding_request_photos),
-                showSkip = false,
-                onAction = onRequestPhotos,
-                onSkip = {},
-            )
-
-            PermissionExplanationCard(
-                icon = AppIcons.LocationOn,
-                title = stringResource(R.string.perm_location_title),
-                description = stringResource(R.string.perm_location_desc),
-                statusLabel = if (permissions.hasMediaLocation) {
-                    stringResource(R.string.perm_status_granted)
-                } else {
-                    stringResource(R.string.perm_status_denied)
-                },
-                isGranted = permissions.hasMediaLocation,
-                isPartial = false,
-                actionLabel = stringResource(R.string.onboarding_request_location),
-                showSkip = !permissions.hasMediaLocation,
-                onAction = onRequestLocation,
-                onSkip = onSkipOptional,
-            )
-
-            PermissionExplanationCard(
-                icon = AppIcons.Mic,
-                title = stringResource(R.string.perm_mic_title),
-                description = stringResource(R.string.perm_mic_desc),
-                statusLabel = if (permissions.hasRecordAudio) {
-                    stringResource(R.string.perm_status_granted)
-                } else {
-                    stringResource(R.string.perm_status_denied)
-                },
-                isGranted = permissions.hasRecordAudio,
-                isPartial = false,
-                actionLabel = stringResource(R.string.onboarding_request_mic),
-                showSkip = !permissions.hasRecordAudio,
-                onAction = onRequestMic,
-                onSkip = onSkipOptional,
-            )
-
-            Spacer(modifier = Modifier.height(DesignTokens.Spacing.sm))
-
-            Button(
-                onClick = onContinue,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
+            // Header: Camera logo + Hero gradient title & subtitle
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 52.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(text = stringResource(R.string.onboarding_start_button))
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.LogoCamera),
+                    contentDescription = stringResource(R.string.app_name),
+                    modifier = Modifier.size(DesignTokens.IconSize.logo),
+                )
+                Spacer(modifier = Modifier.height(DesignTokens.Spacing.xs))
+                Text(
+                    text = stringResource(R.string.onboarding_title),
+                    style = DesignTokens.HeroTitleStyle.copy(
+                        brush = PicaphotoTheme.extendedColors.heroTextBrush,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(R.string.onboarding_subtitle),
+                    style = DesignTokens.HeroSubtitleStyle.copy(
+                        brush = PicaphotoTheme.extendedColors.heroTextBrush,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
             }
+
+            // Bottom CTA Button ("Get Started")
+            Box(
+                modifier = Modifier
+                    .padding(bottom = 48.dp)
+                    .width(DesignTokens.ComponentSize.onboardingCtaWidth)
+                    .height(DesignTokens.ComponentSize.onboardingCtaHeight)
+                    .shadow(
+                        elevation = DesignTokens.Elevation.cta,
+                        shape = RoundedCornerShape(DesignTokens.Radii.cta),
+                    )
+                    .clip(RoundedCornerShape(DesignTokens.Radii.cta))
+                    .background(PicaphotoTheme.extendedColors.buttonBrush)
+                    .border(
+                        width = DesignTokens.ComponentSize.borderThin,
+                        color = DesignTokens.LightColors.strokeLight,
+                        shape = RoundedCornerShape(DesignTokens.Radii.cta),
+                    )
+                    .clickable { showPermissionsSheet = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_get_started),
+                    style = DesignTokens.CtaLabelStyle,
+                    color = DesignTokens.LightColors.pureWhite,
+                )
+            }
+        }
+    }
+
+    if (showPermissionsSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showPermissionsSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.background,
+            shape = RoundedCornerShape(
+                topStart = DesignTokens.Radii.sheet,
+                topEnd = DesignTokens.Radii.sheet,
+            ),
+        ) {
+            PermissionsSheetContent(
+                permissions = permissions,
+                onRequestPhotos = onRequestPhotos,
+                onRequestLocation = onRequestLocation,
+                onRequestMic = onRequestMic,
+                onSkipOptional = {
+                    showPermissionsSheet = false
+                    onSkipOptional()
+                },
+                onContinue = {
+                    showPermissionsSheet = false
+                    onContinue()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionsSheetContent(
+    permissions: PermissionSnapshot,
+    onRequestPhotos: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onRequestMic: () -> Unit,
+    onSkipOptional: () -> Unit,
+    onContinue: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DesignTokens.Spacing.lg)
+            .padding(bottom = DesignTokens.Spacing.xl),
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+    ) {
+        Text(
+            text = stringResource(R.string.onboarding_permissions_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = stringResource(R.string.onboarding_permissions_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        PermissionExplanationCard(
+            icon = AppIcons.PhotoLibrary,
+            title = stringResource(R.string.perm_photos_title),
+            description = if (permissions.photoAccess == PhotoAccessLevel.PARTIAL) {
+                stringResource(R.string.perm_photos_partial)
+            } else {
+                stringResource(R.string.perm_photos_desc)
+            },
+            statusLabel = when (permissions.photoAccess) {
+                PhotoAccessLevel.FULL -> stringResource(R.string.perm_status_granted)
+                PhotoAccessLevel.PARTIAL -> stringResource(R.string.perm_status_partial)
+                PhotoAccessLevel.NONE -> stringResource(R.string.perm_status_denied)
+            },
+            isGranted = permissions.photoAccess == PhotoAccessLevel.FULL,
+            isPartial = permissions.photoAccess == PhotoAccessLevel.PARTIAL,
+            actionLabel = stringResource(R.string.onboarding_request_photos),
+            showSkip = false,
+            onAction = onRequestPhotos,
+            onSkip = {},
+        )
+
+        PermissionExplanationCard(
+            icon = AppIcons.LocationOn,
+            title = stringResource(R.string.perm_location_title),
+            description = stringResource(R.string.perm_location_desc),
+            statusLabel = if (permissions.hasMediaLocation) {
+                stringResource(R.string.perm_status_granted)
+            } else {
+                stringResource(R.string.perm_status_denied)
+            },
+            isGranted = permissions.hasMediaLocation,
+            isPartial = false,
+            actionLabel = stringResource(R.string.onboarding_request_location),
+            showSkip = !permissions.hasMediaLocation,
+            onAction = onRequestLocation,
+            onSkip = onSkipOptional,
+        )
+
+        PermissionExplanationCard(
+            icon = AppIcons.Mic,
+            title = stringResource(R.string.perm_mic_title),
+            description = stringResource(R.string.perm_mic_desc),
+            statusLabel = if (permissions.hasRecordAudio) {
+                stringResource(R.string.perm_status_granted)
+            } else {
+                stringResource(R.string.perm_status_denied)
+            },
+            isGranted = permissions.hasRecordAudio,
+            isPartial = false,
+            actionLabel = stringResource(R.string.onboarding_request_mic),
+            showSkip = !permissions.hasRecordAudio,
+            onAction = onRequestMic,
+            onSkip = onSkipOptional,
+        )
+
+        Button(
+            onClick = onContinue,
+            shape = RoundedCornerShape(DesignTokens.Radii.cta),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(DesignTokens.ComponentSize.searchBoxHeight),
+        ) {
+            Text(text = stringResource(R.string.onboarding_start_button))
         }
     }
 }
@@ -167,7 +290,7 @@ private fun PermissionExplanationCard(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
     ) {
         Column(
@@ -229,16 +352,12 @@ private fun PermissionExplanationCard(
     }
 }
 
-@Preview(showBackground = true, name = "Onboarding Light")
+@Preview(showBackground = true, name = "Onboarding Hero (9:67)")
 @Composable
 private fun OnboardingLightPreview() {
     PicaphotoTheme(darkTheme = false) {
         OnboardingScreen(
-            permissions = PermissionSnapshot(
-                photoAccess = PhotoAccessLevel.PARTIAL,
-                hasMediaLocation = false,
-                hasRecordAudio = false,
-            ),
+            permissions = PreviewFixtures.samplePermissions,
             companionSkin = MockupCompanionSkin,
             onRequestPhotos = {},
             onRequestLocation = {},
@@ -249,13 +368,16 @@ private fun OnboardingLightPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "Onboarding Dark")
+@Preview(showBackground = true, name = "Onboarding Permissions Dark")
 @Composable
 private fun OnboardingDarkPreview() {
     PicaphotoTheme(darkTheme = true) {
-        OnboardingScreen(
-            permissions = PreviewFixtures.samplePermissions,
-            companionSkin = MockupCompanionSkin,
+        PermissionsSheetContent(
+            permissions = PermissionSnapshot(
+                photoAccess = PhotoAccessLevel.PARTIAL,
+                hasMediaLocation = false,
+                hasRecordAudio = false,
+            ),
             onRequestPhotos = {},
             onRequestLocation = {},
             onRequestMic = {},
