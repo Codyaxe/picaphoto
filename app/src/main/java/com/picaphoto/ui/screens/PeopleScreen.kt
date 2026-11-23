@@ -70,6 +70,8 @@ fun PeopleScreen(
     onSettingsClick: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     closeRequestToken: Int = 0,
+    fadeInFromWhiteOnOpen: Boolean = false,
+    onConsumedWhiteEntry: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var renamingGroup by remember { mutableStateOf<FaceGroupSummary?>(null) }
@@ -81,6 +83,8 @@ fun PeopleScreen(
         onSettingsClick = onSettingsClick,
         onCloseDrawer = onBack ?: {},
         closeRequestToken = closeRequestToken,
+        fadeInFromWhiteOnOpen = fadeInFromWhiteOnOpen,
+        onConsumedWhiteEntry = onConsumedWhiteEntry,
         modifier = modifier,
     ) {
         Row(

@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -58,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -66,6 +70,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -166,15 +172,21 @@ fun PicaCategoryDrawerSheet(
     showMorphingAiPill: Boolean = true,
     showSettingsIcon: Boolean = true,
     skipReplayOnReturn: Boolean = false,
+    fadeInFromWhiteOnOpen: Boolean = false,
+    onConsumedWhiteEntry: () -> Unit = {},
     sheetColor: Color = MaterialTheme.colorScheme.background,
     modifier: Modifier = Modifier,
     drawerKey: Any? = Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var hasPlayedOpen by rememberSaveable(drawerKey) { mutableStateOf(false) }
-    val shouldAnimateEnter = remember(drawerKey) { !(skipReplayOnReturn && hasPlayedOpen) }
+    val enterFromWhite = remember(drawerKey) { fadeInFromWhiteOnOpen }
+    val shouldAnimateEnter = remember(drawerKey) { !enterFromWhite && !(skipReplayOnReturn && hasPlayedOpen) }
     val drawerProgress = remember(drawerKey) {
         Animatable(if (shouldAnimateEnter) 0f else 1f)
+    }
+    val entryWhiteAlpha = remember(drawerKey) {
+        Animatable(if (enterFromWhite) 1f else 0f)
     }
     val scope = rememberCoroutineScope()
     val animatedAiBrush = rememberAnimatedAiBrush()
@@ -187,7 +199,16 @@ fun PicaCategoryDrawerSheet(
         isClosingState.value = false
         isLaunchingChat.value = false
         launchChatProgress.snapTo(0f)
-        if (shouldAnimateEnter) {
+        if (enterFromWhite) {
+            hasPlayedOpen = true
+            drawerProgress.snapTo(1f)
+            entryWhiteAlpha.snapTo(1f)
+            entryWhiteAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 240, easing = DesignTokens.Motion.standardEasing),
+            )
+            onConsumedWhiteEntry()
+        } else if (shouldAnimateEnter) {
             hasPlayedOpen = true
             drawerProgress.snapTo(0f)
             drawerProgress.animateTo(
@@ -336,7 +357,12 @@ fun PicaCategoryDrawerSheet(
 
             if (showMorphingAiPill) {
                 val chatMorph = launchChatProgress.value
-                val whiteFadeAlpha = ((chatMorph - 0.10f) / 0.90f).coerceIn(0f, 1f)
+                val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val overlayMaxHeight = (maxHeight - statusBarTop).coerceAtLeast(1.dp)
+                val whiteFadeAlpha = maxOf(
+                    ((chatMorph - 0.12f) / 0.88f).coerceIn(0f, 1f),
+                    entryWhiteAlpha.value,
+                )
                 if (whiteFadeAlpha > 0.005f) {
                     Box(
                         modifier = Modifier
@@ -346,13 +372,20 @@ fun PicaCategoryDrawerSheet(
                 }
 
                 // Morphing overlay: travels from Home search box -> top-bar AI pill -> chat search field while fading to white
-                val chatTargetY = (maxHeight - 164.dp).coerceAtLeast(pillTop + 120.dp)
+                val chatTargetY = (overlayMaxHeight - DesignTokens.Spacing.s10 - DesignTokens.ComponentSize.searchBoxHeight)
+                    .coerceAtLeast(pillTop + 120.dp)
                 val finalX = lerp(morphX, homeSearchLeft, chatMorph)
                 val finalY = lerp(morphY, chatTargetY, chatMorph)
                 val finalWidth = lerp(morphWidth, homeSearchWidth, chatMorph)
                 val finalHeight = lerp(morphHeight, DesignTokens.ComponentSize.searchBoxHeight, chatMorph)
-                val gradAlpha = ((progress * 1.1f) * (1f - chatMorph * 1.15f)).coerceIn(0f, 1f)
+                val gradAlpha = ((progress * 1.1f) * (1f - chatMorph * 1.25f)).coerceIn(0f, 1f)
+                val fieldBgAlpha = if (chatMorph > 0.01f) ((chatMorph - 0.20f) / 0.80f).coerceIn(0f, 1f) else 1f
                 val pillContentAlpha = (((progress - 0.30f) / 0.70f) * (1f - chatMorph * 1.8f)).coerceIn(0f, 1f)
+                val enterFieldContentAlpha = if (chatMorph > 0.01f) ((chatMorph - 0.32f) / 0.68f).coerceIn(0f, 1f) else 0f
+                val searchAlpha = maxOf(
+                    ((1f - progress * 2.1f) * (1f - chatMorph)).coerceIn(0f, 1f),
+                    enterFieldContentAlpha,
+                )
 
                 Box(
                     modifier = Modifier
@@ -361,14 +394,16 @@ fun PicaCategoryDrawerSheet(
                         .size(width = finalWidth, height = finalHeight)
                         .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
                         .background(
-                            if (chatMorph > 0.01f) DesignTokens.LightColors.pureWhite else MaterialTheme.colorScheme.surfaceVariant,
+                            if (chatMorph > 0.01f) {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = fieldBgAlpha)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
                         )
                         .background(brush = animatedAiBrush, alpha = gradAlpha)
                         .clickable(enabled = !isLaunchingChat.value, onClick = launchToAiChat),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    val searchAlpha = ((1f - progress * 2.1f) * (1f - chatMorph)).coerceIn(0f, 1f)
-
                     if (searchAlpha > 0.01f) {
                         Row(
                             modifier = Modifier
@@ -629,14 +664,13 @@ fun PicaSearchInputRow(
     onPressMic: () -> Unit,
     onReleaseMic: () -> Unit,
     onFieldFocusedOrTapped: (() -> Unit)? = null,
+    onMicBoundsChanged: (Rect) -> Unit = {},
+    onSearchFieldBoundsChanged: (Rect) -> Unit = {},
+    hideSearchField: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val micCd = stringResource(R.string.search_mic_cd)
-    val placeholder = if (isListening) {
-        stringResource(R.string.search_mic_listening)
-    } else {
-        stringResource(R.string.home_search_placeholder)
-    }
+    val placeholder = stringResource(R.string.home_search_placeholder)
 
     Row(
         modifier = modifier
@@ -649,6 +683,8 @@ fun PicaSearchInputRow(
             modifier = Modifier
                 .weight(1f)
                 .height(DesignTokens.ComponentSize.searchBoxHeight)
+                .onGloballyPositioned { onSearchFieldBoundsChanged(it.boundsInRoot()) }
+                .graphicsLayer { alpha = if (hideSearchField) 0f else 1f }
                 .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
@@ -723,15 +759,16 @@ fun PicaSearchInputRow(
             }
         }
 
-        val micBg = when {
-            !micEnabled -> MaterialTheme.colorScheme.surfaceVariant
-            isListening -> MaterialTheme.colorScheme.secondary
-            else -> MaterialTheme.colorScheme.primary
+        val micBg = if (micEnabled) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
         }
 
         Box(
             modifier = Modifier
                 .size(DesignTokens.ComponentSize.micButton)
+                .onGloballyPositioned { onMicBoundsChanged(it.boundsInRoot()) }
                 .clip(CircleShape)
                 .background(micBg)
                 .semantics { contentDescription = micCd }

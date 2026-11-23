@@ -60,6 +60,8 @@ fun PhotosScreen(
     onPhotoClick: (Long) -> Unit,
     onBack: () -> Unit = {},
     closeRequestToken: Int = 0,
+    fadeInFromWhiteOnOpen: Boolean = false,
+    onConsumedWhiteEntry: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val activeAlbum = state.selectedAlbumId?.let { id ->
@@ -83,6 +85,8 @@ fun PhotosScreen(
             if (activeAlbum != null) onSelectAlbum(null) else onBack()
         },
         closeRequestToken = closeRequestToken,
+        fadeInFromWhiteOnOpen = fadeInFromWhiteOnOpen,
+        onConsumedWhiteEntry = onConsumedWhiteEntry,
         drawerKey = state.category,
         modifier = modifier,
     ) {

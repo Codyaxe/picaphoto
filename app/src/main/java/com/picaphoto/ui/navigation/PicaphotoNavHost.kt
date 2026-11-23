@@ -4,17 +4,32 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -25,10 +40,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -54,6 +79,7 @@ import com.picaphoto.ui.screens.PhotoViewerScreen
 import com.picaphoto.ui.screens.PhotosScreen
 import com.picaphoto.ui.screens.SearchScreen
 import com.picaphoto.ui.screens.SettingsScreen
+import com.picaphoto.ui.screens.VoiceSearchScreen
 import com.picaphoto.ui.viewmodel.AppViewModelFactory
 import com.picaphoto.ui.viewmodel.IndexingViewModel
 import com.picaphoto.ui.viewmodel.PeopleViewModel
@@ -103,18 +129,41 @@ fun PicaphotoApp(
 
     val searchUiState by searchViewModel.state.collectAsStateWithLifecycle()
 
-    val showBottomBar = currentRoute in setOf(Routes.SEARCH, Routes.PHOTOS, Routes.PEOPLE, Routes.CAMERA) &&
-        !searchUiState.isListening
+    var permissionSnapshot by remember { mutableStateOf(PermissionChecker.readSnapshot(context)) }
+    var drawerCloseRequestToken by remember { mutableIntStateOf(0) }
+    var chatOriginRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    var returningFromAiChatToDrawer by remember { mutableStateOf(false) }
+    var micBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+    val density = LocalDensity.current
+
+    val voiceTransition = remember { Animatable(if (searchUiState.isListening) 1f else 0f) }
+    LaunchedEffect(searchUiState.isListening) {
+        if (searchUiState.isListening) {
+            voiceTransition.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 700, easing = DesignTokens.Motion.standardEasing),
+            )
+        } else {
+            voiceTransition.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 580, easing = DesignTokens.Motion.standardEasing),
+            )
+        }
+    }
+
+    val showBottomBar = currentRoute in setOf(Routes.SEARCH, Routes.PHOTOS, Routes.PEOPLE, Routes.CAMERA)
     val selectedTab: PicaNavTab? = when (currentRoute) {
         Routes.PHOTOS -> PicaNavTab.PHOTOS
         Routes.PEOPLE -> null
         Routes.CAMERA -> PicaNavTab.CAMERA
-        Routes.SEARCH -> if (searchUiState.isViewingAllResults) null else PicaNavTab.HOME
+        Routes.SEARCH -> when {
+            searchUiState.isViewingAllResults -> null
+            searchUiState.isChatMode && searchUiState.chatEntryFromAiPill ->
+                if (chatOriginRoute == Routes.PHOTOS) PicaNavTab.PHOTOS else null
+            else -> PicaNavTab.HOME
+        }
         else -> null
     }
-
-    var permissionSnapshot by remember { mutableStateOf(PermissionChecker.readSnapshot(context)) }
-    var drawerCloseRequestToken by remember { mutableIntStateOf(0) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         permissionSnapshot = PermissionChecker.readSnapshot(context)
@@ -202,36 +251,45 @@ fun PicaphotoApp(
         }
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            if (showBottomBar) {
-                PicaBottomNavBar(
-                    selectedTab = selectedTab,
-                    onSelectPhotos = {
-                        photosViewModel.setCategory(PhotoCategoryFilter.ALL)
-                        navigateTopTab(Routes.PHOTOS)
-                    },
-                    onSelectHome = {
-                        if (currentRoute == Routes.PHOTOS || currentRoute == Routes.PEOPLE) {
-                            drawerCloseRequestToken++
-                        } else {
-                            if (searchUiState.isViewingAllResults) {
-                                searchViewModel.closeSeeAllResults()
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                if (showBottomBar) {
+                    PicaBottomNavBar(
+                        selectedTab = selectedTab,
+                        onSelectPhotos = {
+                            chatOriginRoute = null
+                            returningFromAiChatToDrawer = false
+                            photosViewModel.setCategory(PhotoCategoryFilter.ALL)
+                            navigateTopTab(Routes.PHOTOS)
+                        },
+                        onSelectHome = {
+                            chatOriginRoute = null
+                            returningFromAiChatToDrawer = false
+                            if (currentRoute == Routes.PHOTOS || currentRoute == Routes.PEOPLE) {
+                                drawerCloseRequestToken++
+                            } else {
+                                if (searchUiState.isViewingAllResults) {
+                                    searchViewModel.closeSeeAllResults()
+                                }
+                                navigateTopTab(Routes.SEARCH)
                             }
-                            navigateTopTab(Routes.SEARCH)
-                        }
-                    },
-                    onSelectCamera = { navigateTopTab(Routes.CAMERA) },
-                )
-            }
-        },
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = startRoute,
-            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
-        ) {
+                        },
+                        onSelectCamera = {
+                            chatOriginRoute = null
+                            returningFromAiChatToDrawer = false
+                            navigateTopTab(Routes.CAMERA)
+                        },
+                    )
+                }
+            },
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = startRoute,
+                modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
+            ) {
             composable(Routes.ONBOARDING) {
                 val completeOnboarding: () -> Unit = {
                     scope.launch {
@@ -280,8 +338,24 @@ fun PicaphotoApp(
                     onQueryChange = searchViewModel::onQueryChanged,
                     onSubmitSearch = { searchViewModel.submitSearch() },
                     onClearQuery = searchViewModel::onClearQuery,
-                    onOpenChatMode = { searchViewModel.openChatMode(fromAiPill = false) },
-                    onExitChatMode = searchViewModel::exitChatMode,
+                    onOpenChatMode = {
+                        chatOriginRoute = null
+                        searchViewModel.openChatMode(fromAiPill = false)
+                    },
+                    onExitChatMode = {
+                        val origin = chatOriginRoute
+                        chatOriginRoute = null
+                        searchViewModel.exitChatMode()
+                        if (origin == Routes.PHOTOS || origin == Routes.PEOPLE) {
+                            returningFromAiChatToDrawer = true
+                            navController.navigate(origin) {
+                                popUpTo(Routes.SEARCH) {
+                                    inclusive = false
+                                }
+                                launchSingleTop = true
+                            }
+                        }
+                    },
                     onToggleChatExpanded = searchViewModel::toggleChatExpanded,
                     onOpenSeeAllResults = searchViewModel::openSeeAllResults,
                     onCloseSeeAllResults = searchViewModel::closeSeeAllResults,
@@ -320,6 +394,7 @@ fun PicaphotoApp(
                             )
                         }
                     },
+                    onMicBoundsChanged = { bounds -> micBoundsInRoot = bounds },
                 )
             }
 
@@ -334,6 +409,8 @@ fun PicaphotoApp(
                 PhotosScreen(
                     state = photosState,
                     onAiSearchPillClick = {
+                        chatOriginRoute = Routes.PHOTOS
+                        returningFromAiChatToDrawer = false
                         searchViewModel.openChatMode(fromAiPill = true)
                         navigateHome(resetToDashboard = false)
                     },
@@ -347,6 +424,8 @@ fun PicaphotoApp(
                     },
                     onBack = { navigateHome() },
                     closeRequestToken = drawerCloseRequestToken,
+                    fadeInFromWhiteOnOpen = returningFromAiChatToDrawer,
+                    onConsumedWhiteEntry = { returningFromAiChatToDrawer = false },
                 )
             }
 
@@ -401,12 +480,16 @@ fun PicaphotoApp(
                     onSplitFaceOut = peopleViewModel::splitFaceOut,
                     onDeleteAllFaceData = peopleViewModel::deleteAllFaceData,
                     onAiSearchPillClick = {
+                        chatOriginRoute = Routes.PEOPLE
+                        returningFromAiChatToDrawer = false
                         searchViewModel.openChatMode(fromAiPill = true)
                         navigateHome(resetToDashboard = false)
                     },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                     onBack = { navController.popBackStack() },
                     closeRequestToken = drawerCloseRequestToken,
+                    fadeInFromWhiteOnOpen = returningFromAiChatToDrawer,
+                    onConsumedWhiteEntry = { returningFromAiChatToDrawer = false },
                 )
             }
 
@@ -497,6 +580,77 @@ fun PicaphotoApp(
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                     onBack = { navController.popBackStack() },
                 )
+            }
+        }
+        }
+
+        val vt = voiceTransition.value
+        val showVoiceLayer = searchUiState.isListening || vt > 0.005f
+        if (showVoiceLayer) {
+            BackHandler(enabled = searchUiState.isListening) {
+                searchViewModel.cancelPushToTalk()
+            }
+
+            if (vt >= 0.45f) {
+                VoiceSearchScreen(
+                    partialTranscript = searchUiState.voiceTranscript,
+                    micAmplitude = searchUiState.mouthOpen,
+                    onStopAndSearch = searchViewModel::stopPushToTalk,
+                    onCancel = searchViewModel::cancelPushToTalk,
+                )
+            }
+
+            val voiceBlackAlpha = if (vt <= 0.45f) {
+                (vt / 0.45f).coerceIn(0f, 1f)
+            } else {
+                (1f - (vt - 0.45f) / 0.55f).coerceIn(0f, 1f)
+            }
+            if (voiceBlackAlpha > 0.005f) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(DesignTokens.LightColors.pureBlack.copy(alpha = voiceBlackAlpha))
+                        .pointerInput(Unit) { detectTapGestures { } },
+                ) {
+                    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                    val orbT = (vt / 0.55f).coerceIn(0f, 1f)
+                    val startMicSize = DesignTokens.ComponentSize.micButton
+                    val endMicSize = DesignTokens.ComponentSize.voiceMicOuter
+                    val orbSize = lerp(startMicSize, endMicSize, orbT)
+
+                    val measuredMic = micBoundsInRoot
+                    val startX = if (measuredMic != null) {
+                        with(density) { measuredMic.left.toDp() }
+                    } else {
+                        maxWidth - DesignTokens.Spacing.s20 - startMicSize
+                    }
+                    val startY = if (measuredMic != null) {
+                        with(density) { measuredMic.top.toDp() }
+                    } else {
+                        maxHeight - 160.dp
+                    }
+                    val endX = (maxWidth - endMicSize) / 2f
+                    val endY = statusBarTop + 382.dp
+                    val orbX = lerp(startX, endX, orbT)
+                    val orbY = lerp(startY, endY, orbT)
+                    val orbAlpha = (1f - orbT).coerceIn(0f, 1f)
+                    if (orbAlpha > 0.02f && vt <= 0.55f) {
+                        Box(
+                            modifier = Modifier
+                                .offset(x = orbX, y = orbY)
+                                .size(orbSize)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = orbAlpha)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.MicWhite),
+                                contentDescription = null,
+                                modifier = Modifier.size(lerp(24.dp, 64.dp, orbT)),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

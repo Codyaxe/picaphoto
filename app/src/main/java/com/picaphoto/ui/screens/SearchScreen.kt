@@ -1,5 +1,6 @@
 package com.picaphoto.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,9 +66,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +101,7 @@ import com.picaphoto.ui.viewmodel.ChatMessage
 import com.picaphoto.ui.viewmodel.PhotoCategoryFilter
 import com.picaphoto.ui.viewmodel.SearchResultSort
 import com.picaphoto.ui.viewmodel.SearchUiState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -128,6 +135,7 @@ fun SearchScreen(
     onOpenRecentSeeAll: () -> Unit,
     onRecycleBinClick: () -> Unit,
     onVaultClick: () -> Unit,
+    onMicBoundsChanged: (Rect) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var editingTranscript by remember { mutableStateOf(false) }
@@ -137,51 +145,52 @@ fun SearchScreen(
     }
 
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
     val aiPillWhiteAlpha = remember {
         Animatable(if (state.isChatMode && state.chatEntryFromAiPill) 1f else 0f)
     }
+    val exitToAiPillAnim = remember { Animatable(0f) }
+    var isExitingToAiPill by remember { mutableStateOf(false) }
+    var searchFieldBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+    var overlayBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+
     LaunchedEffect(state.isChatMode, state.chatEntryFromAiPill) {
-        if (state.isChatMode && state.chatEntryFromAiPill) {
-            aiPillWhiteAlpha.snapTo(1f)
-            aiPillWhiteAlpha.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 260, easing = DesignTokens.Motion.standardEasing),
-            )
+        if (state.isChatMode) {
+            isExitingToAiPill = false
+            exitToAiPillAnim.snapTo(0f)
+            if (state.chatEntryFromAiPill) {
+                aiPillWhiteAlpha.snapTo(1f)
+                aiPillWhiteAlpha.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 260, easing = DesignTokens.Motion.standardEasing),
+                )
+            }
         }
     }
 
     val handleExitChatMode: () -> Unit = {
         if (lastChatFromAiPill) {
-            scope.launch {
-                aiPillWhiteAlpha.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 220, easing = DesignTokens.Motion.standardEasing),
-                )
-                onExitChatMode()
-                aiPillWhiteAlpha.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 240, easing = DesignTokens.Motion.standardEasing),
-                )
+            if (!isExitingToAiPill) {
+                isExitingToAiPill = true
+                scope.launch {
+                    exitToAiPillAnim.snapTo(0f)
+                    exitToAiPillAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 360, easing = DesignTokens.Motion.standardEasing),
+                    )
+                    onExitChatMode()
+                    delay(180)
+                    exitToAiPillAnim.snapTo(0f)
+                    isExitingToAiPill = false
+                }
             }
         } else {
             onExitChatMode()
         }
     }
 
-    // Same two-phase white-fade + mic-orb transition for entering & leaving VoiceSearchScreen
-    val voiceTransition = remember { Animatable(if (state.isListening) 1f else 0f) }
-    LaunchedEffect(state.isListening) {
-        if (state.isListening) {
-            voiceTransition.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 380, easing = DesignTokens.Motion.standardEasing),
-            )
-        } else {
-            voiceTransition.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 340, easing = DesignTokens.Motion.standardEasing),
-            )
-        }
+    BackHandler(enabled = state.isChatMode && !state.isListening && !state.isViewingAllResults && !isExitingToAiPill) {
+        handleExitChatMode()
     }
 
     PicaCherryBackdrop(modifier = modifier) {
@@ -237,77 +246,141 @@ fun SearchScreen(
                     onPhotoClick = onPhotoClick,
                     onRecycleBinClick = onRecycleBinClick,
                     onVaultClick = onVaultClick,
+                    onMicBoundsChanged = onMicBoundsChanged,
+                    onSearchFieldBoundsChanged = { searchFieldBoundsInRoot = it },
+                    hideSearchField = isExitingToAiPill || exitToAiPillAnim.value > 0.005f,
                 )
             }
         }
 
-        // Voice search screen swaps mid-way while masked by the smooth white transition veil
-        val vt = voiceTransition.value
-        val showVoiceLayer = state.isListening || vt > 0.01f
-        if (showVoiceLayer) {
-            if (vt >= 0.45f) {
-                VoiceSearchScreen(
-                    partialTranscript = state.voiceTranscript,
-                    micAmplitude = state.mouthOpen,
-                    onStopAndSearch = onStopPushToTalk,
-                    onCancel = onCancelPushToTalk,
-                )
-            }
-
-            // Mic-orb morph + white fade-out/fade-in peak at vt == 0.45f
-            val voiceWhiteAlpha = if (vt <= 0.45f) {
-                (vt / 0.45f).coerceIn(0f, 1f)
-            } else {
-                (1f - (vt - 0.45f) / 0.55f).coerceIn(0f, 1f)
-            }
-            if (voiceWhiteAlpha > 0.005f) {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(DesignTokens.LightColors.pureWhite.copy(alpha = voiceWhiteAlpha)),
-                ) {
-                    val orbT = (vt / 0.55f).coerceIn(0f, 1f)
-                    val startMicSize = DesignTokens.ComponentSize.micButton
-                    val endMicSize = DesignTokens.ComponentSize.voiceMicOuter
-                    val orbSize = lerp(startMicSize, endMicSize, orbT)
-                    val startX = maxWidth - DesignTokens.Spacing.s20 - startMicSize
-                    val endX = (maxWidth - endMicSize) / 2f
-                    val startY = if (state.isChatMode) {
-                        maxHeight - DesignTokens.Spacing.s20 - startMicSize
-                    } else {
-                        316.dp
-                    }
-                    val endY = (maxHeight * 0.44f)
-                    val orbX = lerp(startX, endX, orbT)
-                    val orbY = lerp(startY, endY, orbT)
-                    val orbAlpha = (1f - orbT).coerceIn(0f, 1f)
-                    if (orbAlpha > 0.02f && vt <= 0.55f) {
-                        Box(
-                            modifier = Modifier
-                                .offset(x = orbX, y = orbY)
-                                .size(orbSize)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = orbAlpha)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                painter = painterResource(id = AppIcons.Drawables.MicWhite),
-                                contentDescription = null,
-                                modifier = Modifier.size(lerp(24.dp, 64.dp, orbT)),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        val chatWhiteAlpha = aiPillWhiteAlpha.value
+        val exitMorph = exitToAiPillAnim.value
+        val chatWhiteAlpha = maxOf(
+            aiPillWhiteAlpha.value,
+            if (exitMorph > 0.005f) ((exitMorph - 0.08f) / 0.92f).coerceIn(0f, 1f) else 0f,
+        )
         if (chatWhiteAlpha > 0.005f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(DesignTokens.LightColors.pureWhite.copy(alpha = chatWhiteAlpha)),
             )
+        }
+
+        // Reverse morph: chat search field floats up into top-bar AI Search pill while background fades to white
+        if (exitMorph > 0.005f) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .onGloballyPositioned { overlayBoundsInRoot = it.boundsInRoot() },
+            ) {
+                val animatedAiBrush = rememberAnimatedAiBrush()
+                val headerHeight = DesignTokens.ComponentSize.headerHeight
+                val pillWidth = 108.dp
+                val pillHeight = DesignTokens.ComponentSize.aiPillHeight
+                val pillLeft = (maxWidth - pillWidth) / 2f
+                val pillTop = (headerHeight - pillHeight) / 2f
+
+                val fallbackWidth = (maxWidth - 114.dp).coerceAtLeast(pillWidth)
+                val fallbackLeft = DesignTokens.Spacing.s15 + DesignTokens.Spacing.s10
+                val fallbackTop = (maxHeight - DesignTokens.Spacing.s10 - DesignTokens.ComponentSize.searchBoxHeight)
+                    .coerceAtLeast(pillTop + 120.dp)
+
+                val measuredField = searchFieldBoundsInRoot
+                val measuredOverlay = overlayBoundsInRoot
+                val startX = if (measuredField != null && measuredOverlay != null) {
+                    with(density) { (measuredField.left - measuredOverlay.left).toDp() }
+                } else {
+                    fallbackLeft
+                }
+                val startY = if (measuredField != null && measuredOverlay != null) {
+                    with(density) { (measuredField.top - measuredOverlay.top).toDp() }
+                } else {
+                    fallbackTop
+                }
+                val startWidth = if (measuredField != null) {
+                    with(density) { measuredField.width.toDp() }
+                } else {
+                    fallbackWidth
+                }
+                val startHeight = if (measuredField != null) {
+                    with(density) { measuredField.height.toDp() }
+                } else {
+                    DesignTokens.ComponentSize.searchBoxHeight
+                }
+
+                val currentX = lerp(startX, pillLeft, exitMorph)
+                val currentY = lerp(startY, pillTop, exitMorph)
+                val currentWidth = lerp(startWidth, pillWidth, exitMorph)
+                val currentHeight = lerp(startHeight, pillHeight, exitMorph)
+
+                val fieldBgAlpha = (1f - ((exitMorph - 0.15f) / 0.85f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                val gradAlpha = ((exitMorph - 0.10f) / 0.90f).coerceIn(0f, 1f)
+                val fieldContentAlpha = (1f - exitMorph * 1.8f).coerceIn(0f, 1f)
+                val pillContentAlpha = ((exitMorph - 0.30f) / 0.70f).coerceIn(0f, 1f)
+
+                Box(
+                    modifier = Modifier
+                        .offset(x = currentX, y = currentY)
+                        .size(width = currentWidth, height = currentHeight)
+                        .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = fieldBgAlpha))
+                        .background(brush = animatedAiBrush, alpha = gradAlpha),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (fieldContentAlpha > 0.01f) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = DesignTokens.Spacing.s10)
+                                .graphicsLayer { alpha = fieldContentAlpha },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+                        ) {
+                            Box(
+                                modifier = Modifier.width(40.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(
+                                    painter = painterResource(id = AppIcons.Drawables.SearchPurple),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(DesignTokens.IconSize.search),
+                                )
+                            }
+                            Text(
+                                text = state.query.ifEmpty { stringResource(R.string.home_search_placeholder) },
+                                style = if (state.query.isEmpty()) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
+                                color = if (state.query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    if (pillContentAlpha > 0.01f) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = DesignTokens.Spacing.md)
+                                .graphicsLayer { alpha = pillContentAlpha },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.CenterHorizontally),
+                        ) {
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.SearchWhite),
+                                contentDescription = null,
+                                modifier = Modifier.size(DesignTokens.IconSize.sm),
+                            )
+                            Text(
+                                text = stringResource(R.string.home_search_pill),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.background,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -354,6 +427,9 @@ private fun HomeAndChatUnifiedContent(
     onPhotoClick: (Long) -> Unit,
     onRecycleBinClick: () -> Unit,
     onVaultClick: () -> Unit,
+    onMicBoundsChanged: (Rect) -> Unit,
+    onSearchFieldBoundsChanged: (Rect) -> Unit,
+    hideSearchField: Boolean,
 ) {
     val chatProgressAnim = remember { Animatable(if (state.isChatMode) 1f else 0f) }
     LaunchedEffect(state.isChatMode, state.chatEntryFromAiPill) {
@@ -821,6 +897,9 @@ private fun HomeAndChatUnifiedContent(
                         onPressMic = onStartPushToTalk,
                         onReleaseMic = onStopPushToTalk,
                         onFieldFocusedOrTapped = if (!state.isChatMode) onOpenChatMode else null,
+                        onMicBoundsChanged = onMicBoundsChanged,
+                        onSearchFieldBoundsChanged = onSearchFieldBoundsChanged,
+                        hideSearchField = hideSearchField,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .offset(y = currentSearchTop),
