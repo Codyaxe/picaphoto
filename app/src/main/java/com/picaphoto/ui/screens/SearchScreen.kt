@@ -521,11 +521,6 @@ private fun HomeAndChatUnifiedContent(
     val companionBaseHeight = lerp(216.dp, 270.dp, chatProgress)
     val sheetTopY = companionBaseHeight * (1f - expandProgress)
 
-    // Girl & speech bubble smoothly zoom together during Home <-> Chat & Expand/Collapse
-    val picaWidth = lerp(200.dp, 246.dp, chatProgress)
-    val picaHeight = lerp(211.dp, 260.dp, chatProgress)
-    val picaOffsetX = lerp((-18).dp, (-24).dp, chatProgress)
-    val picaTop = lerp(13.dp, 26.dp, chatProgress)
     val stageScale = (1f - expandProgress * 0.14f).coerceIn(0.84f, 1f)
     val stageAlpha = (1f - expandProgress * 1.45f).coerceIn(0f, 1f)
 
@@ -566,6 +561,18 @@ private fun HomeAndChatUnifiedContent(
                         transformOrigin = TransformOrigin(0.42f, 0.52f)
                     },
             ) {
+                // Responsive sizing preserving pica_eyes_open.png's exact 823:869 aspect ratio so
+                // her raised index fingertip (normalized x=0.881, y=0.476) is exact on every phone.
+                val spriteAspect = 869f / 823f
+                val picaWidth = minOf(
+                    lerp(186.dp, 224.dp, chatProgress),
+                    maxWidth * (0.50f + 0.06f * chatProgress),
+                )
+                val picaHeight = picaWidth * spriteAspect
+                val picaOffsetX = lerp((-14).dp, (-22).dp, chatProgress)
+                val picaBottomBleed = lerp(8.dp, 26.dp, chatProgress)
+                val picaTop = (companionBaseHeight + picaBottomBleed - picaHeight).coerceAtLeast(4.dp)
+
                 companionSkin.Render(
                     expression = state.companionExpression,
                     mouthOpen = state.mouthOpen,
@@ -581,13 +588,13 @@ private fun HomeAndChatUnifiedContent(
                         .size(width = picaWidth, height = picaHeight),
                 )
 
-                // Lock bubble tail relative to Pica's fingertips across all phone widths and message lengths
-                val bubbleLeft = picaOffsetX + picaWidth * 0.77f
-                val bubbleWidth = minOf(
-                    lerp(204.dp, 192.dp, chatProgress),
-                    (maxWidth - bubbleLeft).coerceAtLeast(136.dp),
-                )
-                val fingerAnchorHeight = (picaTop + picaHeight * 0.68f).coerceAtLeast(96.dp)
+                // Exact fingertip anchor: bubble tail (x=-10dp, y=-12dp from BottomStart) points
+                // straight at Pica's raised index finger tip across all phone widths & text lengths.
+                val fingerX = picaOffsetX + picaWidth * 0.881f
+                val fingerY = picaTop + picaHeight * 0.476f
+                val bubbleLeft = (fingerX + 14.dp).coerceAtMost((maxWidth - 132.dp).coerceAtLeast(0.dp))
+                val bubbleWidth = (maxWidth - bubbleLeft).coerceIn(132.dp, 240.dp)
+                val fingerAnchorHeight = (fingerY + 24.dp).coerceIn(132.dp, companionBaseHeight - 10.dp)
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -605,7 +612,7 @@ private fun HomeAndChatUnifiedContent(
                                 scaleX = bubbleRevealScale
                                 scaleY = bubbleRevealScale
                                 alpha = bubbleRevealAlpha
-                                transformOrigin = TransformOrigin(0.10f, 0.90f)
+                                transformOrigin = TransformOrigin(0.05f, 0.90f)
                             },
                     )
                 }

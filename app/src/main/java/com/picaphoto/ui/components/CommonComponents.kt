@@ -705,7 +705,10 @@ fun PicaSpeechBubble(
                 text = text,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(DesignTokens.Spacing.s20),
+                modifier = Modifier.padding(
+                    horizontal = DesignTokens.Spacing.lg,
+                    vertical = DesignTokens.Spacing.s15,
+                ),
             )
         }
     }
