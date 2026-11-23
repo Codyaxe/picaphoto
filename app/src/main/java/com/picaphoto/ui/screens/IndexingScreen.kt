@@ -1,27 +1,23 @@
 package com.picaphoto.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,13 +28,16 @@ import com.picaphoto.R
 import com.picaphoto.domain.IndexingPhase
 import com.picaphoto.domain.IndexingUiState
 import com.picaphoto.ui.components.EmptyStateCard
+import com.picaphoto.ui.components.PicaCategoryDrawerSheet
+import com.picaphoto.ui.components.PicaDrawerSectionSurface
+import com.picaphoto.ui.components.PicaGradientSwitch
+import com.picaphoto.ui.components.PicaPillActionButton
 import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
 import java.text.DateFormat
 import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IndexingScreen(
     state: IndexingUiState,
@@ -48,30 +47,34 @@ fun IndexingScreen(
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(R.string.indexing_title)) },
-                navigationIcon = {
-                    if (onBack != null) {
-                        androidx.compose.material3.IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = AppIcons.Back,
-                                contentDescription = stringResource(R.string.action_back),
-                            )
-                        }
-                    }
-                },
+    PicaCategoryDrawerSheet(
+        onCloseDrawer = onBack ?: {},
+        showMorphingAiPill = false,
+        showSettingsIcon = false,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.indexing_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
             )
-        },
-    ) { innerPadding ->
+        }
+
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(DesignTokens.Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg),
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = DesignTokens.Spacing.s10)
+                .padding(bottom = DesignTokens.Spacing.xl),
+            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
         ) {
             IndexingProgressCard(
                 state = state,
@@ -116,102 +119,96 @@ private fun IndexingProgressCard(
         stringResource(R.string.indexing_never_scanned)
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(DesignTokens.Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+    PicaDrawerSectionSurface {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Text(
+                text = phaseText,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Surface(
+                shape = DesignTokens.PillShape,
+                color = MaterialTheme.colorScheme.background,
             ) {
-                Text(
-                    text = phaseText,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
                 Text(
                     text = stringResource(R.string.indexing_rate_format, state.photosPerSec),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(
+                        horizontal = DesignTokens.Spacing.sm,
+                        vertical = DesignTokens.Spacing.xs,
+                    ),
                 )
             }
+        }
 
-            LinearProgressIndicator(
-                progress = { state.progressFraction },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(DesignTokens.ComponentSize.progressHeight)
-                    .clip(DesignTokens.PillShape),
+        // Gradient pill progress bar
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(DesignTokens.ComponentSize.progressHeight)
+                .clip(DesignTokens.PillShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
+            val fraction = state.progressFraction.coerceIn(0f, 1f)
+            if (fraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .fillMaxHeight()
+                        .clip(DesignTokens.PillShape)
+                        .background(PicaphotoTheme.extendedColors.buttonBrush),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.indexing_progress_counts,
+                    state.indexedCount,
+                    state.totalCount,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = lastScanLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+        ) {
+            PicaPillActionButton(
+                text = if (state.phase == IndexingPhase.PAUSED) {
+                    stringResource(R.string.indexing_resume)
+                } else {
+                    stringResource(R.string.indexing_pause)
+                },
+                onClick = onTogglePause,
+                isPrimary = false,
+                leadingIcon = if (state.phase == IndexingPhase.PAUSED) AppIcons.Play else AppIcons.Pause,
+                modifier = Modifier.weight(1f),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.indexing_progress_counts,
-                        state.indexedCount,
-                        state.totalCount,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = lastScanLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
-            ) {
-                OutlinedButton(
-                    onClick = onTogglePause,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = if (state.phase == IndexingPhase.PAUSED) AppIcons.Play else AppIcons.Pause,
-                        contentDescription = null,
-                        modifier = Modifier.size(DesignTokens.IconSize.sm),
-                    )
-                    Spacer(modifier = Modifier.width(DesignTokens.Spacing.xs))
-                    Text(
-                        text = if (state.phase == IndexingPhase.PAUSED) {
-                            stringResource(R.string.indexing_resume)
-                        } else {
-                            stringResource(R.string.indexing_pause)
-                        },
-                    )
-                }
-
-                Button(
-                    onClick = onScanNow,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(DesignTokens.IconSize.sm),
-                    )
-                    Spacer(modifier = Modifier.width(DesignTokens.Spacing.xs))
-                    Text(text = stringResource(R.string.indexing_scan_now))
-                }
-            }
+            PicaPillActionButton(
+                text = stringResource(R.string.indexing_scan_now),
+                onClick = onScanNow,
+                isPrimary = true,
+                leadingIcon = AppIcons.Refresh,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -221,17 +218,11 @@ private fun ChargingOnlyCard(
     chargingOnly: Boolean,
     onChargingOnlyChanged: (Boolean) -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+    PicaDrawerSectionSurface(
+        modifier = Modifier.clickable { onChargingOnlyChanged(!chargingOnly) },
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(DesignTokens.Spacing.lg),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
         ) {
@@ -253,7 +244,7 @@ private fun ChargingOnlyCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
+            PicaGradientSwitch(
                 checked = chargingOnly,
                 onCheckedChange = onChargingOnlyChanged,
             )

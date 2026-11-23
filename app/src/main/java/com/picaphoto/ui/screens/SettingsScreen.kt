@@ -12,25 +12,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -49,8 +41,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.picaphoto.BuildConfig
 import com.picaphoto.R
-import com.picaphoto.ui.components.PicaCherryBackdrop
-import com.picaphoto.ui.components.PicaTopHeaderBar
+import com.picaphoto.ui.components.PicaCategoryDrawerSheet
+import com.picaphoto.ui.components.PicaDrawerSectionSurface
+import com.picaphoto.ui.components.PicaGradientSwitch
+import com.picaphoto.ui.components.PicaPillActionButton
 import com.picaphoto.ui.components.StatusBanner
 import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
@@ -60,8 +54,8 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
- * Implements Figma "Settings" (node 44:1787) while preserving all controls, attribution,
- * data-deletion confirmation, and the hidden long-press debug panel.
+ * Implements Settings inside the shared rising drawer sheet, consistent with Photos/People
+ * and child drawers (Indexing & Permissions).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -89,193 +83,121 @@ fun SettingsScreen(
         stringResource(R.string.indexing_never_scanned)
     }
 
-    PicaCherryBackdrop(modifier = modifier) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top Header ("PicaPhoto" without gear icon per Figma 44:1787)
-            PicaTopHeaderBar(
-                showAiSearchPill = false,
-                onAiSearchPillClick = {},
-                onSettingsClick = {},
+    PicaCategoryDrawerSheet(
+        onCloseDrawer = onBack ?: {},
+        showMorphingAiPill = false,
+        showSettingsIcon = false,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
             )
+        }
 
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                shape = RoundedCornerShape(
-                    topStart = DesignTokens.Radii.sheet,
-                    topEnd = DesignTokens.Radii.sheet,
-                ),
-                color = MaterialTheme.colorScheme.background,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(top = DesignTokens.Spacing.s15, bottom = DesignTokens.Spacing.xl)
-                        .padding(horizontal = DesignTokens.Spacing.s15),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = DesignTokens.Spacing.s10)
+                .padding(bottom = DesignTokens.Spacing.xl),
+            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+        ) {
+            if (state.isDemoMode) {
+                StatusBanner(
+                    icon = AppIcons.Sparkle,
+                    text = "${stringResource(R.string.settings_demo_banner_title)} — ${stringResource(R.string.settings_demo_banner_body)}",
+                )
+            }
+
+            // Primary settings list card
+            PicaDrawerSectionSurface {
+                SettingsDrawerToggleRow(
+                    iconRes = AppIcons.Drawables.SettingsOffline,
+                    title = stringResource(R.string.settings_offline_mode),
+                    subtitle = stringResource(R.string.settings_offline_mode_desc),
+                    checked = true,
+                    enabled = false,
+                    onCheckedChange = {},
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                SettingsDrawerNavRow(
+                    iconRes = AppIcons.Drawables.SettingsIndexing,
+                    title = stringResource(R.string.settings_photo_indexing),
+                    subtitle = lastUpdatedText,
+                    onClick = onOpenIndexing,
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                SettingsDrawerNavRow(
+                    iconRes = AppIcons.Drawables.SettingsPrivacy,
+                    title = stringResource(R.string.settings_privacy_permissions),
+                    subtitle = stringResource(R.string.settings_privacy_permissions_desc),
+                    onClick = onOpenPermissions,
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                SettingsDrawerNavRow(
+                    iconRes = AppIcons.Drawables.SettingsAbout,
+                    title = stringResource(R.string.settings_about_title),
+                    subtitle = stringResource(R.string.settings_version_offline, versionName),
+                    onClick = { showAboutSheet = true },
+                    onLongClick = onToggleDebugPanel,
+                )
+            }
+
+            // Indexing & companion preferences card
+            PicaDrawerSectionSurface {
+                SettingsPreferenceToggleRow(
+                    title = stringResource(R.string.indexing_charging_only),
+                    subtitle = stringResource(R.string.indexing_charging_only_desc),
+                    checked = state.settings.chargingOnlyIndexing,
+                    onCheckedChange = onChargingOnlyChanged,
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                SettingsPreferenceToggleRow(
+                    title = stringResource(R.string.settings_voice_enabled),
+                    subtitle = stringResource(R.string.settings_voice_enabled_desc),
+                    checked = state.settings.companionVoiceEnabled,
+                    onCheckedChange = onCompanionVoiceChanged,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
                 ) {
-                    // Header row: Back arrow + "Settings" (24sp Medium)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(25.dp),
-                    ) {
-                        if (onBack != null) {
-                            Image(
-                                painter = painterResource(id = AppIcons.Drawables.BackArrow),
-                                contentDescription = stringResource(R.string.action_back),
-                                modifier = Modifier
-                                    .size(width = 23.dp, height = 24.dp)
-                                    .clickable(onClick = onBack),
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.settings_title),
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontSize = DesignTokens.AppTypography.headlineMedium.fontSize,
-                                lineHeight = DesignTokens.AppTypography.headlineMedium.lineHeight,
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                    }
-
-                    if (state.isDemoMode) {
-                        StatusBanner(
-                            icon = AppIcons.Sparkle,
-                            text = "${stringResource(R.string.settings_demo_banner_title)} — ${stringResource(R.string.settings_demo_banner_body)}",
-                            modifier = Modifier.padding(
-                                horizontal = DesignTokens.Spacing.s10,
-                                vertical = DesignTokens.Spacing.sm,
-                            ),
-                        )
-                    }
-
-                    // 1. Offline Mode (always-on offline indicator pill)
-                    SettingsFigmaToggleRow(
-                        iconRes = AppIcons.Drawables.SettingsOffline,
-                        title = stringResource(R.string.settings_offline_mode),
-                        subtitle = stringResource(R.string.settings_offline_mode_desc),
-                        checked = true,
-                        onClick = {},
+                    PicaPillActionButton(
+                        text = stringResource(R.string.settings_reindex),
+                        onClick = onReindexClick,
+                        isPrimary = false,
+                        modifier = Modifier.weight(1f),
                     )
-
-                    // 2. Photo Indexing -> IndexingScreen
-                    SettingsFigmaNavRow(
-                        iconRes = AppIcons.Drawables.SettingsIndexing,
-                        title = stringResource(R.string.settings_photo_indexing),
-                        subtitle = lastUpdatedText,
-                        onClick = onOpenIndexing,
+                    PicaPillActionButton(
+                        text = stringResource(R.string.settings_delete_all),
+                        onClick = { confirmDeleteAll = true },
+                        isDestructive = true,
+                        modifier = Modifier.weight(1f),
                     )
-
-                    // 3. Privacy & Permissions -> Onboarding permissions
-                    SettingsFigmaNavRow(
-                        iconRes = AppIcons.Drawables.SettingsPrivacy,
-                        title = stringResource(R.string.settings_privacy_permissions),
-                        subtitle = stringResource(R.string.settings_privacy_permissions_desc),
-                        onClick = onOpenPermissions,
-                    )
-
-                    // 4. About Picaphoto (tap for About/Attribution, long-press for hidden Debug Panel)
-                    SettingsFigmaNavRow(
-                        iconRes = AppIcons.Drawables.SettingsAbout,
-                        title = stringResource(R.string.settings_about_title),
-                        subtitle = stringResource(R.string.settings_version_offline, versionName),
-                        onClick = { showAboutSheet = true },
-                        onLongClick = onToggleDebugPanel,
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = DesignTokens.Spacing.sm),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-
-                    // Operational controls (Charging-only, Companion Voice, Re-index, Delete local data)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = DesignTokens.Spacing.s10),
-                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = DesignTokens.Spacing.md)) {
-                                Text(
-                                    text = stringResource(R.string.indexing_charging_only),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(R.string.indexing_charging_only_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = state.settings.chargingOnlyIndexing,
-                                onCheckedChange = onChargingOnlyChanged,
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = DesignTokens.Spacing.md)) {
-                                Text(
-                                    text = stringResource(R.string.settings_voice_enabled),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_voice_enabled_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = state.settings.companionVoiceEnabled,
-                                onCheckedChange = onCompanionVoiceChanged,
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                        ) {
-                            OutlinedButton(
-                                onClick = onReindexClick,
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(text = stringResource(R.string.settings_reindex))
-                            }
-                            OutlinedButton(
-                                onClick = { confirmDeleteAll = true },
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.settings_delete_all),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                    }
-
-                    if (state.debugVisible) {
-                        DebugPerfPanel(
-                            state = state,
-                            modifier = Modifier.padding(top = DesignTokens.Spacing.lg),
-                        )
-                    }
                 }
+            }
+
+            if (state.debugVisible) {
+                DebugPerfPanel(state = state)
             }
         }
     }
@@ -294,36 +216,39 @@ fun SettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(DesignTokens.Spacing.xl),
+                    .padding(horizontal = DesignTokens.Spacing.xl)
+                    .padding(bottom = DesignTokens.Spacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
             ) {
                 Text(
                     text = stringResource(R.string.settings_about_title),
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
-                Text(
-                    text = stringResource(R.string.settings_version_format, versionName),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.combinedClickable(
-                        onClick = {},
-                        onLongClick = {
-                            showAboutSheet = false
-                            onToggleDebugPanel()
-                        },
-                    ),
-                )
-                Text(
-                    text = stringResource(R.string.settings_attribution_geonames),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(R.string.settings_attribution_models),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                PicaDrawerSectionSurface {
+                    Text(
+                        text = stringResource(R.string.settings_version_format, versionName),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                showAboutSheet = false
+                                onToggleDebugPanel()
+                            },
+                        ),
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_attribution_geonames),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_attribution_models),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -356,31 +281,32 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsFigmaToggleRow(
+private fun SettingsDrawerToggleRow(
     @DrawableRes iconRes: Int,
     title: String,
     subtitle: String,
     checked: Boolean,
-    onClick: () -> Unit,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(DesignTokens.ComponentSize.settingsRowHeight)
-            .clickable(onClick = onClick)
-            .padding(horizontal = DesignTokens.Spacing.s10),
+            .then(
+                if (enabled) Modifier.clickable { onCheckedChange(!checked) } else Modifier,
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(22.dp),
+        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
     ) {
         Image(
             painter = painterResource(id = iconRes),
             contentDescription = null,
-            modifier = Modifier.size(25.dp),
+            modifier = Modifier.size(DesignTokens.IconSize.md),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -389,28 +315,17 @@ private fun SettingsFigmaToggleRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        // Figma gradient pill toggle
-        Box(
-            modifier = Modifier
-                .size(width = 47.dp, height = 25.dp)
-                .clip(CircleShape)
-                .background(PicaphotoTheme.extendedColors.buttonBrush)
-                .padding(3.dp),
-            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(19.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outlineVariant),
-            )
-        }
+        PicaGradientSwitch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+        )
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SettingsFigmaNavRow(
+private fun SettingsDrawerNavRow(
     @DrawableRes iconRes: Int,
     title: String,
     subtitle: String,
@@ -420,24 +335,24 @@ private fun SettingsFigmaNavRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(DesignTokens.ComponentSize.settingsRowHeight)
+            .clip(RoundedCornerShape(DesignTokens.Radii.sm))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(horizontal = DesignTokens.Spacing.s10),
+            .padding(vertical = DesignTokens.Spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(22.dp),
+        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
     ) {
         Image(
             painter = painterResource(id = iconRes),
             contentDescription = null,
-            modifier = Modifier.size(25.dp),
+            modifier = Modifier.size(DesignTokens.IconSize.md),
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -457,6 +372,43 @@ private fun SettingsFigmaNavRow(
 }
 
 @Composable
+private fun SettingsPreferenceToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = DesignTokens.Spacing.md),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        PicaGradientSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
+}
+
+@Composable
 private fun DebugPerfPanel(
     state: SettingsUiState,
     modifier: Modifier = Modifier,
@@ -465,68 +417,59 @@ private fun DebugPerfPanel(
     val fakeTag = stringResource(R.string.settings_debug_fake)
     fun tag(flag: Boolean) = if (flag) realTag else fakeTag
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(DesignTokens.Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+    PicaDrawerSectionSurface(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
-            ) {
-                Icon(
-                    imageVector = AppIcons.Debug,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.size(DesignTokens.IconSize.sm),
-                )
-                Text(
-                    text = stringResource(R.string.settings_debug_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Text(
-                text = stringResource(R.string.settings_debug_search, state.perf.lastSearchMs),
-                style = MaterialTheme.typography.bodySmall,
+            Icon(
+                imageVector = AppIcons.Debug,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(DesignTokens.IconSize.sm),
             )
             Text(
-                text = stringResource(
-                    R.string.settings_debug_index,
-                    state.perf.lastIndexPhotoMs,
-                    state.perf.indexingPhotosPerSec,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                text = stringResource(R.string.settings_debug_transcript, state.perf.lastTranscriptDelayMs),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                text = stringResource(R.string.settings_debug_voice, state.perf.lastVoiceLineDelayMs),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                text = stringResource(
-                    R.string.settings_debug_models,
-                    tag(state.assets.hasImageEncoder),
-                    tag(state.assets.hasTextEncoder),
-                    tag(state.assets.hasFaceEmbedder),
-                    tag(state.assets.hasVoskModel),
-                    tag(state.assets.hasGazetteer),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = stringResource(R.string.settings_debug_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
+        Text(
+            text = stringResource(R.string.settings_debug_search, state.perf.lastSearchMs),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = stringResource(
+                R.string.settings_debug_index,
+                state.perf.lastIndexPhotoMs,
+                state.perf.indexingPhotosPerSec,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = stringResource(R.string.settings_debug_transcript, state.perf.lastTranscriptDelayMs),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = stringResource(R.string.settings_debug_voice, state.perf.lastVoiceLineDelayMs),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = stringResource(
+                R.string.settings_debug_models,
+                tag(state.assets.hasImageEncoder),
+                tag(state.assets.hasTextEncoder),
+                tag(state.assets.hasFaceEmbedder),
+                tag(state.assets.hasVoskModel),
+                tag(state.assets.hasGazetteer),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

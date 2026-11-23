@@ -53,6 +53,9 @@ import com.picaphoto.domain.PhotoAccessLevel
 import com.picaphoto.ui.companion.CompanionSkin
 import com.picaphoto.ui.companion.MockupCompanionSkin
 import com.picaphoto.ui.components.PermissionStatusPill
+import com.picaphoto.ui.components.PicaCategoryDrawerSheet
+import com.picaphoto.ui.components.PicaDrawerSectionSurface
+import com.picaphoto.ui.components.PicaPillActionButton
 import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
@@ -179,6 +182,62 @@ fun OnboardingScreen(
 }
 
 @Composable
+fun PermissionsDrawerScreen(
+    permissions: PermissionSnapshot,
+    onRequestPhotos: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onRequestMic: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PicaCategoryDrawerSheet(
+        onCloseDrawer = onBack,
+        showMorphingAiPill = false,
+        showSettingsIcon = false,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_privacy_permissions),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = DesignTokens.Spacing.s10)
+                .padding(bottom = DesignTokens.Spacing.xl),
+            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+        ) {
+            Text(
+                text = stringResource(R.string.onboarding_permissions_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            PermissionCardsList(
+                permissions = permissions,
+                onRequestPhotos = onRequestPhotos,
+                onRequestLocation = onRequestLocation,
+                onRequestMic = onRequestMic,
+                showSkipActions = false,
+                onSkipOptional = {},
+            )
+        }
+    }
+}
+
+@Composable
 private fun PermissionsSheetContent(
     permissions: PermissionSnapshot,
     onRequestPhotos: () -> Unit,
@@ -206,6 +265,34 @@ private fun PermissionsSheetContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        PermissionCardsList(
+            permissions = permissions,
+            onRequestPhotos = onRequestPhotos,
+            onRequestLocation = onRequestLocation,
+            onRequestMic = onRequestMic,
+            showSkipActions = true,
+            onSkipOptional = onSkipOptional,
+        )
+
+        PicaPillActionButton(
+            text = stringResource(R.string.onboarding_start_button),
+            onClick = onContinue,
+            isPrimary = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun PermissionCardsList(
+    permissions: PermissionSnapshot,
+    onRequestPhotos: () -> Unit,
+    onRequestLocation: () -> Unit,
+    onRequestMic: () -> Unit,
+    showSkipActions: Boolean,
+    onSkipOptional: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)) {
         PermissionExplanationCard(
             icon = AppIcons.PhotoLibrary,
             title = stringResource(R.string.perm_photos_title),
@@ -239,7 +326,7 @@ private fun PermissionsSheetContent(
             isGranted = permissions.hasMediaLocation,
             isPartial = false,
             actionLabel = stringResource(R.string.onboarding_request_location),
-            showSkip = !permissions.hasMediaLocation,
+            showSkip = showSkipActions && !permissions.hasMediaLocation,
             onAction = onRequestLocation,
             onSkip = onSkipOptional,
         )
@@ -256,20 +343,10 @@ private fun PermissionsSheetContent(
             isGranted = permissions.hasRecordAudio,
             isPartial = false,
             actionLabel = stringResource(R.string.onboarding_request_mic),
-            showSkip = !permissions.hasRecordAudio,
+            showSkip = showSkipActions && !permissions.hasRecordAudio,
             onAction = onRequestMic,
             onSkip = onSkipOptional,
         )
-
-        Button(
-            onClick = onContinue,
-            shape = RoundedCornerShape(DesignTokens.Radii.cta),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(DesignTokens.ComponentSize.searchBoxHeight),
-        ) {
-            Text(text = stringResource(R.string.onboarding_start_button))
-        }
     }
 }
 
@@ -286,65 +363,51 @@ private fun PermissionExplanationCard(
     onAction: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(DesignTokens.Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+    PicaDrawerSectionSurface {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
         ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(DesignTokens.IconSize.md),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            PermissionStatusPill(
+                label = statusLabel,
+                isGranted = isGranted,
+                isPartial = isPartial,
+            )
+        }
+
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (!isGranted) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(DesignTokens.IconSize.md),
+                PicaPillActionButton(
+                    text = actionLabel,
+                    onClick = onAction,
+                    isPrimary = false,
                 )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                PermissionStatusPill(
-                    label = statusLabel,
-                    isGranted = isGranted,
-                    isPartial = isPartial,
-                )
-            }
-
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            if (!isGranted) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedButton(
-                        onClick = onAction,
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(text = actionLabel)
-                    }
-                    if (showSkip) {
-                        TextButton(onClick = onSkip) {
-                            Text(text = stringResource(R.string.action_skip))
-                        }
+                if (showSkip) {
+                    TextButton(onClick = onSkip) {
+                        Text(text = stringResource(R.string.action_skip))
                     }
                 }
             }

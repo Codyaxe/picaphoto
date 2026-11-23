@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -148,17 +149,19 @@ fun rememberAnimatedAiBrush(
 }
 
 /**
- * Shared scaffold for category drawers (People, Places, Albums, Dates, GIFs, Videos):
- * keeps the cherry header anchored while the rounded sheet slides up smoothly like a drawer,
- * morphing the Home search box into the animated top-bar AI Search pill with a centered
- * downward chevron circle pill as the back/close button.
+ * Shared scaffold for drawers (People, Places, Albums, Dates, GIFs, Videos, Settings, and
+ * Settings child screens): keeps the cherry header anchored while the rounded sheet slides up
+ * smoothly from the bottom with a centered downward chevron circle pill as the back/close button.
+ * When [showMorphingAiPill] is true, the Home search box morphs smoothly into the top-bar Search pill.
  */
 @Composable
 fun PicaCategoryDrawerSheet(
-    onAiSearchPillClick: () -> Unit,
-    onSettingsClick: () -> Unit,
+    onAiSearchPillClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     onCloseDrawer: () -> Unit = {},
     closeRequestToken: Int = 0,
+    showMorphingAiPill: Boolean = true,
+    showSettingsIcon: Boolean = true,
     modifier: Modifier = Modifier,
     drawerKey: Any? = Unit,
     content: @Composable ColumnScope.() -> Unit,
@@ -229,6 +232,7 @@ fun PicaCategoryDrawerSheet(
             Column(modifier = Modifier.fillMaxSize()) {
                 PicaTopHeaderBar(
                     showAiSearchPill = false,
+                    showSettingsIcon = showSettingsIcon,
                     onAiSearchPillClick = {},
                     onSettingsClick = onSettingsClick,
                 )
@@ -296,70 +300,72 @@ fun PicaCategoryDrawerSheet(
                 }
             }
 
-            // Morphing overlay: Home AI search box smoothly travels & shrinks into the top-bar AI pill
-            Box(
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .offset(x = morphX, y = morphY)
-                    .size(width = morphWidth, height = morphHeight)
-                    .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .background(brush = animatedAiBrush, alpha = (progress * 1.1f).coerceIn(0f, 1f))
-                    .clickable(onClick = onAiSearchPillClick),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                val searchAlpha = (1f - progress * 2.1f).coerceIn(0f, 1f)
-                val pillAlpha = ((progress - 0.30f) / 0.70f).coerceIn(0f, 1f)
+            if (showMorphingAiPill) {
+                // Morphing overlay: Home AI search box smoothly travels & shrinks into the top-bar AI pill
+                Box(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .offset(x = morphX, y = morphY)
+                        .size(width = morphWidth, height = morphHeight)
+                        .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(brush = animatedAiBrush, alpha = (progress * 1.1f).coerceIn(0f, 1f))
+                        .clickable(onClick = onAiSearchPillClick),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    val searchAlpha = (1f - progress * 2.1f).coerceIn(0f, 1f)
+                    val pillAlpha = ((progress - 0.30f) / 0.70f).coerceIn(0f, 1f)
 
-                if (searchAlpha > 0.01f) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = DesignTokens.Spacing.s10)
-                            .graphicsLayer { alpha = searchAlpha },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
-                    ) {
-                        Box(
-                            modifier = Modifier.width(40.dp),
-                            contentAlignment = Alignment.Center,
+                    if (searchAlpha > 0.01f) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = DesignTokens.Spacing.s10)
+                                .graphicsLayer { alpha = searchAlpha },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
                         ) {
-                            Image(
-                                painter = painterResource(id = AppIcons.Drawables.SearchPurple),
-                                contentDescription = null,
-                                modifier = Modifier.size(DesignTokens.IconSize.search),
+                            Box(
+                                modifier = Modifier.width(40.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(
+                                    painter = painterResource(id = AppIcons.Drawables.SearchPurple),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(DesignTokens.IconSize.search),
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.home_search_placeholder),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Text(
-                            text = stringResource(R.string.home_search_placeholder),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
-                }
 
-                if (pillAlpha > 0.01f) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = DesignTokens.Spacing.md)
-                            .graphicsLayer { alpha = pillAlpha },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.CenterHorizontally),
-                    ) {
-                        Image(
-                            painter = painterResource(id = AppIcons.Drawables.SearchWhite),
-                            contentDescription = null,
-                            modifier = Modifier.size(DesignTokens.IconSize.sm),
-                        )
-                        Text(
-                            text = stringResource(R.string.home_search_pill),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.background,
-                            maxLines = 1,
-                        )
+                    if (pillAlpha > 0.01f) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = DesignTokens.Spacing.md)
+                                .graphicsLayer { alpha = pillAlpha },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.CenterHorizontally),
+                        ) {
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.SearchWhite),
+                                contentDescription = null,
+                                modifier = Modifier.size(DesignTokens.IconSize.sm),
+                            )
+                            Text(
+                                text = stringResource(R.string.home_search_pill),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.background,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -373,6 +379,7 @@ fun PicaTopHeaderBar(
     onAiSearchPillClick: () -> Unit,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showSettingsIcon: Boolean = true,
 ) {
     val animatedAiBrush = if (showAiSearchPill) rememberAnimatedAiBrush() else null
 
@@ -416,13 +423,17 @@ fun PicaTopHeaderBar(
             }
         }
 
-        Image(
-            painter = painterResource(id = AppIcons.Drawables.SettingsGear),
-            contentDescription = stringResource(R.string.nav_settings),
-            modifier = Modifier
-                .size(DesignTokens.IconSize.settings)
-                .clickable(onClick = onSettingsClick),
-        )
+        if (showSettingsIcon) {
+            Image(
+                painter = painterResource(id = AppIcons.Drawables.SettingsGear),
+                contentDescription = stringResource(R.string.nav_settings),
+                modifier = Modifier
+                    .size(DesignTokens.IconSize.settings)
+                    .clickable(onClick = onSettingsClick),
+            )
+        } else {
+            Spacer(modifier = Modifier.size(DesignTokens.IconSize.settings))
+        }
     }
 }
 
@@ -865,6 +876,126 @@ fun PermissionStatusPill(
                 horizontal = DesignTokens.Spacing.sm,
                 vertical = DesignTokens.Spacing.xs,
             ),
+        )
+    }
+}
+
+/**
+ * Figma gradient capsule switch shared across Settings and Indexing screens.
+ */
+@Composable
+fun PicaGradientSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 22.dp else 0.dp,
+        animationSpec = tween(durationMillis = DesignTokens.Motion.fastMs),
+        label = "pica_switch_thumb",
+    )
+    Box(
+        modifier = modifier
+            .size(width = 47.dp, height = 25.dp)
+            .clip(CircleShape)
+            .then(
+                if (checked) {
+                    Modifier.background(PicaphotoTheme.extendedColors.buttonBrush)
+                } else {
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                },
+            )
+            .then(
+                if (enabled) {
+                    Modifier.clickable { onCheckedChange(!checked) }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(19.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.background),
+        )
+    }
+}
+
+/**
+ * Rounded lavender card container shared across Settings, Indexing, and Permissions drawers.
+ */
+@Composable
+fun PicaDrawerSectionSurface(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(DesignTokens.Radii.md),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(DesignTokens.Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Cohesive pill button matching PicaPhoto's Figma primary/tonal/destructive actions.
+ */
+@Composable
+fun PicaPillActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isPrimary: Boolean = true,
+    isDestructive: Boolean = false,
+    leadingIcon: ImageVector? = null,
+) {
+    val bgModifier = when {
+        isPrimary && !isDestructive -> Modifier.background(PicaphotoTheme.extendedColors.buttonBrush)
+        isDestructive -> Modifier.background(MaterialTheme.colorScheme.errorContainer)
+        else -> Modifier.background(MaterialTheme.colorScheme.background)
+    }
+    val contentColor = when {
+        isPrimary && !isDestructive -> DesignTokens.LightColors.pureWhite
+        isDestructive -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
+            .then(bgModifier)
+            .clickable(onClick = onClick)
+            .padding(horizontal = DesignTokens.Spacing.lg),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs, Alignment.CenterHorizontally),
+    ) {
+        if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(DesignTokens.IconSize.sm),
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

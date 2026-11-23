@@ -41,6 +41,7 @@ import com.picaphoto.ui.screens.CameraScreen
 import com.picaphoto.ui.screens.IndexingScreen
 import com.picaphoto.ui.screens.OnboardingScreen
 import com.picaphoto.ui.screens.PeopleScreen
+import com.picaphoto.ui.screens.PermissionsDrawerScreen
 import com.picaphoto.ui.screens.PhotoViewerScreen
 import com.picaphoto.ui.screens.PhotosScreen
 import com.picaphoto.ui.screens.SearchScreen
@@ -65,6 +66,7 @@ object Routes {
     const val INDEXING = "indexing"
     const val PEOPLE = "people"
     const val SETTINGS = "settings"
+    const val PERMISSIONS = "permissions"
     const val VIEWER = "viewer/{photoId}"
 
     fun viewer(photoId: Long): String = "viewer/$photoId"
@@ -357,7 +359,13 @@ fun PicaphotoApp(
                 )
             }
 
-            composable(Routes.INDEXING) {
+            composable(
+                route = Routes.INDEXING,
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
+            ) {
                 val uiState by indexingViewModel.state.collectAsStateWithLifecycle()
                 IndexingScreen(
                     state = uiState,
@@ -394,7 +402,13 @@ fun PicaphotoApp(
                 )
             }
 
-            composable(Routes.SETTINGS) {
+            composable(
+                route = Routes.SETTINGS,
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
+            ) {
                 val uiState by settingsViewModel.state.collectAsStateWithLifecycle()
                 SettingsScreen(
                     state = uiState,
@@ -402,9 +416,31 @@ fun PicaphotoApp(
                     onCompanionVoiceChanged = settingsViewModel::setCompanionVoiceEnabled,
                     onReindexClick = settingsViewModel::triggerReindex,
                     onDeleteAllData = settingsViewModel::deleteAllLocalData,
-                    onOpenPermissions = { navController.navigate(Routes.ONBOARDING) },
+                    onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onOpenIndexing = { navController.navigate(Routes.INDEXING) },
                     onToggleDebugPanel = settingsViewModel::toggleDebugPanel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(
+                route = Routes.PERMISSIONS,
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
+            ) {
+                PermissionsDrawerScreen(
+                    permissions = permissionSnapshot,
+                    onRequestPhotos = {
+                        photosLauncher.launch(PermissionChecker.photoPermissionsToRequest())
+                    },
+                    onRequestLocation = {
+                        singlePermissionLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+                    },
+                    onRequestMic = {
+                        singlePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    },
                     onBack = { navController.popBackStack() },
                 )
             }
