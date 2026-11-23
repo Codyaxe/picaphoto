@@ -270,7 +270,7 @@ class IndexingWorker(
     }
 
     private fun computeCentroid(faces: List<FaceEntity>): FloatArray {
-        val dim = EmbeddingCodec.FACE_EMBEDDING_DIM
+        val dim = faces.firstOrNull()?.embedding?.size ?: container.faceEmbedder.embeddingDim
         val sum = FloatArray(dim)
         for (face in faces) {
             val v = EmbeddingCodec.dequantizeToFloat(face.embedding)

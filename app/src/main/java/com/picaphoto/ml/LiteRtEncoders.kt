@@ -147,12 +147,15 @@ class LiteRtFaceEmbedder(
     private val inputShape = session.interpreter.getInputTensor(0).shape()
     private val inputType = session.interpreter.getInputTensor(0).dataType()
     private val inputQuant = session.interpreter.getInputTensor(0).quantizationParams()
+    private val inputCount = session.interpreter.inputTensorCount.coerceAtLeast(1)
     private val outputShape = session.interpreter.getOutputTensor(0).shape()
     private val outputType = session.interpreter.getOutputTensor(0).dataType()
     private val outputQuant = session.interpreter.getOutputTensor(0).quantizationParams()
 
-    private val inputHeight = inputShape.getOrElse(1) { 112 }.coerceAtLeast(1)
-    private val inputWidth = inputShape.getOrElse(2) { 112 }.coerceAtLeast(1)
+    private val isNchw = inputShape.size == 4 && inputShape[1] == 3 && inputShape[3] != 3
+    private val inputHeight = (if (isNchw) inputShape.getOrNull(2) else inputShape.getOrNull(1))?.coerceAtLeast(1) ?: 112
+    private val inputWidth = (if (isNchw) inputShape.getOrNull(3) else inputShape.getOrNull(2))?.coerceAtLeast(1) ?: 112
+    private val outputBatch = outputShape.firstOrNull()?.coerceAtLeast(1) ?: 1
 
     override val embeddingDim: Int =
         outputShape.lastOrNull()?.coerceAtLeast(1) ?: EmbeddingCodec.FACE_EMBEDDING_DIM
@@ -172,15 +175,37 @@ class LiteRtFaceEmbedder(
             }
             try {
                 scaled.getPixels(pixelScratch, 0, inputWidth, 0, 0, inputWidth, inputHeight)
-                writeFacePixelsToBuffer(pixelScratch, inputBuffer, inputType, inputQuant.scale, inputQuant.zeroPoint)
-                val floats = runAndExtractFloatOutput(
-                    session.interpreter,
-                    inputBuffer,
-                    embeddingDim,
-                    outputType,
-                    outputQuant.scale,
-                    outputQuant.zeroPoint,
+                writeFacePixelsToBuffer(
+                    pixels = pixelScratch,
+                    buffer = inputBuffer,
+                    isNchw = isNchw,
+                    dataType = inputType,
+                    scale = inputQuant.scale,
+                    zeroPoint = inputQuant.zeroPoint,
                 )
+                val floats = if (inputCount > 1 || outputBatch > 1) {
+                    val inputs = Array<Any>(inputCount) {
+                        inputBuffer.duplicate().apply { rewind() }
+                    }
+                    runAndExtractBatchFirstFloatOutput(
+                        interpreter = session.interpreter,
+                        inputs = inputs,
+                        batchSize = outputBatch,
+                        dim = embeddingDim,
+                        outputType = outputType,
+                        scale = outputQuant.scale,
+                        zeroPoint = outputQuant.zeroPoint,
+                    )
+                } else {
+                    runAndExtractFloatOutput(
+                        session.interpreter,
+                        inputBuffer,
+                        embeddingDim,
+                        outputType,
+                        outputQuant.scale,
+                        outputQuant.zeroPoint,
+                    )
+                }
                 EmbeddingCodec.quantizeToInt8(floats)
             } finally {
                 if (scaled !== faceBitmap && !scaled.isRecycled) {
@@ -230,35 +255,63 @@ private fun writeImagePixelsToBuffer(
 private fun writeFacePixelsToBuffer(
     pixels: IntArray,
     buffer: ByteBuffer,
+    isNchw: Boolean,
     dataType: DataType,
     scale: Float,
     zeroPoint: Int,
 ) {
     buffer.rewind()
-    val safeScale = if (scale > 0f) scale else 1f / 128f
-    for (argb in pixels) {
-        val r = (((argb ushr 16) and 0xFF) - 127.5f) / 128f
-        val g = (((argb ushr 8) and 0xFF) - 127.5f) / 128f
-        val b = ((argb and 0xFF) - 127.5f) / 128f
+    val safeScale = if (scale > 0f) scale else if (isNchw) 1f / 255f else 1f / 128f
+    fun putNormalized(byteVal: Int) {
+        val v = if (isNchw) byteVal / 255f else (byteVal - 127.5f) / 128f
         when (dataType) {
-            DataType.FLOAT32 -> {
-                buffer.putFloat(r)
-                buffer.putFloat(g)
-                buffer.putFloat(b)
-            }
-            DataType.INT8 -> {
-                buffer.put((r / safeScale + zeroPoint).roundToInt().coerceIn(-128, 127).toByte())
-                buffer.put((g / safeScale + zeroPoint).roundToInt().coerceIn(-128, 127).toByte())
-                buffer.put((b / safeScale + zeroPoint).roundToInt().coerceIn(-128, 127).toByte())
-            }
-            else -> {
-                buffer.put(((argb ushr 16) and 0xFF).toByte())
-                buffer.put(((argb ushr 8) and 0xFF).toByte())
-                buffer.put((argb and 0xFF).toByte())
-            }
+            DataType.FLOAT32 -> buffer.putFloat(v)
+            DataType.INT8 -> buffer.put((v / safeScale + zeroPoint).roundToInt().coerceIn(-128, 127).toByte())
+            else -> buffer.put(byteVal.toByte())
+        }
+    }
+    if (isNchw) {
+        for (argb in pixels) putNormalized((argb ushr 16) and 0xFF)
+        for (argb in pixels) putNormalized((argb ushr 8) and 0xFF)
+        for (argb in pixels) putNormalized(argb and 0xFF)
+    } else {
+        for (argb in pixels) {
+            putNormalized((argb ushr 16) and 0xFF)
+            putNormalized((argb ushr 8) and 0xFF)
+            putNormalized(argb and 0xFF)
         }
     }
     buffer.rewind()
+}
+
+private fun runAndExtractBatchFirstFloatOutput(
+    interpreter: Interpreter,
+    inputs: Array<Any>,
+    batchSize: Int,
+    dim: Int,
+    outputType: DataType,
+    scale: Float,
+    zeroPoint: Int,
+): FloatArray {
+    return when (outputType) {
+        DataType.INT8 -> {
+            val out = Array(batchSize) { ByteArray(dim) }
+            interpreter.runForMultipleInputsOutputs(inputs, mapOf(0 to out))
+            val safeScale = if (scale > 0f) scale else 1f / 127f
+            FloatArray(dim) { i -> (out[0][i].toInt() - zeroPoint) * safeScale }
+        }
+        DataType.UINT8 -> {
+            val out = Array(batchSize) { ByteArray(dim) }
+            interpreter.runForMultipleInputsOutputs(inputs, mapOf(0 to out))
+            val safeScale = if (scale > 0f) scale else 1f / 255f
+            FloatArray(dim) { i -> ((out[0][i].toInt() and 0xFF) - zeroPoint) * safeScale }
+        }
+        else -> {
+            val out = Array(batchSize) { FloatArray(dim) }
+            interpreter.runForMultipleInputsOutputs(inputs, mapOf(0 to out))
+            out[0]
+        }
+    }
 }
 
 private fun runAndExtractFloatOutput(
