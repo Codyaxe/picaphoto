@@ -1,5 +1,6 @@
 package com.picaphoto.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -157,6 +158,7 @@ fun PicaCategoryDrawerSheet(
     onAiSearchPillClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onCloseDrawer: () -> Unit = {},
+    closeRequestToken: Int = 0,
     modifier: Modifier = Modifier,
     drawerKey: Any? = Unit,
     content: @Composable ColumnScope.() -> Unit,
@@ -164,8 +166,11 @@ fun PicaCategoryDrawerSheet(
     val drawerProgress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val animatedAiBrush = rememberAnimatedAiBrush()
+    val initialCloseToken = remember(drawerKey) { closeRequestToken }
+    val isClosingState = remember { androidx.compose.runtime.mutableStateOf(false) }
 
     LaunchedEffect(drawerKey) {
+        isClosingState.value = false
         drawerProgress.snapTo(0f)
         drawerProgress.animateTo(
             targetValue = 1f,
@@ -177,16 +182,29 @@ fun PicaCategoryDrawerSheet(
     }
 
     val closeWithAnimation: () -> Unit = {
-        scope.launch {
-            drawerProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(
-                    durationMillis = DesignTokens.Motion.normalMs,
-                    easing = DesignTokens.Motion.standardEasing,
-                ),
-            )
-            onCloseDrawer()
+        if (!isClosingState.value) {
+            isClosingState.value = true
+            scope.launch {
+                drawerProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(
+                        durationMillis = DesignTokens.Motion.normalMs,
+                        easing = DesignTokens.Motion.standardEasing,
+                    ),
+                )
+                onCloseDrawer()
+            }
         }
+    }
+
+    LaunchedEffect(closeRequestToken) {
+        if (closeRequestToken != initialCloseToken) {
+            closeWithAnimation()
+        }
+    }
+
+    BackHandler(enabled = !isClosingState.value) {
+        closeWithAnimation()
     }
 
     PicaCherryBackdrop(modifier = modifier) {
@@ -195,7 +213,7 @@ fun PicaCategoryDrawerSheet(
             val companionStageDp = 216.dp
             val companionStagePx = with(LocalDensity.current) { companionStageDp.toPx() }
             val headerHeight = DesignTokens.ComponentSize.headerHeight
-            val pillWidth = 114.dp
+            val pillWidth = 108.dp
             val pillHeight = DesignTokens.ComponentSize.aiPillHeight
             val homeSearchLeft = DesignTokens.Spacing.s15 + DesignTokens.Spacing.s10
             val homeSearchWidth = (maxWidth - 114.dp).coerceAtLeast(pillWidth)

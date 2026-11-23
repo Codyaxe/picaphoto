@@ -6,9 +6,8 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -16,6 +15,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,6 +104,7 @@ fun PicaphotoApp(
     }
 
     var permissionSnapshot by remember { mutableStateOf(PermissionChecker.readSnapshot(context)) }
+    var drawerCloseRequestToken by remember { mutableIntStateOf(0) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         permissionSnapshot = PermissionChecker.readSnapshot(context)
@@ -202,10 +203,14 @@ fun PicaphotoApp(
                         navigateTopTab(Routes.PHOTOS)
                     },
                     onSelectHome = {
-                        if (searchUiState.isViewingAllResults) {
-                            searchViewModel.closeSeeAllResults()
+                        if (currentRoute == Routes.PHOTOS || currentRoute == Routes.PEOPLE) {
+                            drawerCloseRequestToken++
+                        } else {
+                            if (searchUiState.isViewingAllResults) {
+                                searchViewModel.closeSeeAllResults()
+                            }
+                            navigateTopTab(Routes.SEARCH)
                         }
-                        navigateTopTab(Routes.SEARCH)
                     },
                     onSelectCamera = { navigateTopTab(Routes.CAMERA) },
                 )
@@ -252,7 +257,13 @@ fun PicaphotoApp(
                 )
             }
 
-            composable(Routes.SEARCH) {
+            composable(
+                route = Routes.SEARCH,
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
+            ) {
                 SearchScreen(
                     state = searchUiState,
                     companionSkin = container.companionSkin,
@@ -304,10 +315,10 @@ fun PicaphotoApp(
 
             composable(
                 route = Routes.PHOTOS,
-                enterTransition = { fadeIn(tween(120)) },
-                exitTransition = { fadeOut(tween(120)) },
-                popEnterTransition = { fadeIn(tween(120)) },
-                popExitTransition = { fadeOut(tween(140)) },
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
             ) {
                 val photosState by photosViewModel.state.collectAsStateWithLifecycle()
                 PhotosScreen(
@@ -325,6 +336,7 @@ fun PicaphotoApp(
                         navController.navigate(Routes.viewer(photoId))
                     },
                     onBack = { navigateHome() },
+                    closeRequestToken = drawerCloseRequestToken,
                 )
             }
 
@@ -358,10 +370,10 @@ fun PicaphotoApp(
 
             composable(
                 route = Routes.PEOPLE,
-                enterTransition = { fadeIn(tween(120)) },
-                exitTransition = { fadeOut(tween(120)) },
-                popEnterTransition = { fadeIn(tween(120)) },
-                popExitTransition = { fadeOut(tween(140)) },
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
             ) {
                 val uiState by peopleViewModel.state.collectAsStateWithLifecycle()
                 PeopleScreen(
@@ -378,6 +390,7 @@ fun PicaphotoApp(
                     },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                     onBack = { navController.popBackStack() },
+                    closeRequestToken = drawerCloseRequestToken,
                 )
             }
 
@@ -439,6 +452,7 @@ fun PicaphotoApp(
                     },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                     onBack = { navController.popBackStack() },
+                    closeRequestToken = drawerCloseRequestToken,
                 )
             }
         }

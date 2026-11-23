@@ -125,7 +125,9 @@ class PicaFigmaCompanionSkin(
         }
 
         val showClosedEyes = expression == CompanionExpression.HAPPY || isBlinking
-        val targetResId = if (showClosedEyes) closedEyesResId else openEyesResId
+        val openPainter = painterResource(id = openEyesResId)
+        val closedPainter = painterResource(id = closedEyesResId)
+        val activePainter = if (showClosedEyes) closedPainter else openPainter
         val talkBounce = 1f + mouthOpen.coerceIn(0f, 1f) * 0.025f
 
         Box(
@@ -136,22 +138,13 @@ class PicaFigmaCompanionSkin(
             },
             contentAlignment = Alignment.BottomCenter,
         ) {
-            Crossfade(
-                targetState = targetResId,
-                animationSpec = tween(
-                    durationMillis = DesignTokens.Motion.fastMs,
-                    easing = DesignTokens.Motion.standardEasing,
-                ),
-                label = "pica_eye_crossfade",
-            ) { resId ->
-                Image(
-                    painter = painterResource(id = resId),
-                    contentDescription = cd,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.BottomCenter,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            Image(
+                painter = activePainter,
+                contentDescription = cd,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.BottomCenter,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

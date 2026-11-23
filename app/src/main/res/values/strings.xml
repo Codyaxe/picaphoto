@@ -47,7 +47,7 @@
     <string name="home_greeting_bubble">Hello! I’m Pica, your offline AI Companion.\n\nTell me a memory and I’ll find the photos for you!</string>
     <string name="home_rummaging_bubble">*rummaging through your albums*</string>
     <string name="home_search_placeholder">Search your photos or chat pica…</string>
-    <string name="home_search_pill">Search w/ Pica…</string>
+    <string name="home_search_pill">Search</string>
     <string name="home_cat_people">People</string>
     <string name="home_cat_places">Places</string>
     <string name="home_cat_albums">Albums</string>

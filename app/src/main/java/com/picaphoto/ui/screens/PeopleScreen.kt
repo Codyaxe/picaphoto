@@ -69,6 +69,7 @@ fun PeopleScreen(
     onAiSearchPillClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onBack: (() -> Unit)? = null,
+    closeRequestToken: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     var renamingGroup by remember { mutableStateOf<FaceGroupSummary?>(null) }
@@ -79,6 +80,7 @@ fun PeopleScreen(
         onAiSearchPillClick = onAiSearchPillClick,
         onSettingsClick = onSettingsClick,
         onCloseDrawer = onBack ?: {},
+        closeRequestToken = closeRequestToken,
         modifier = modifier,
     ) {
         Row(
