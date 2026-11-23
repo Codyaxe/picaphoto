@@ -452,7 +452,6 @@ fun PicaphotoApp(
                     },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                     onBack = { navController.popBackStack() },
-                    closeRequestToken = drawerCloseRequestToken,
                 )
             }
         }
