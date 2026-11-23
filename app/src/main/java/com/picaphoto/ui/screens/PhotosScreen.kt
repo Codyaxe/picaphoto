@@ -58,6 +58,7 @@ fun PhotosScreen(
     onCycleGridColumns: () -> Unit,
     onSelectAlbum: (String?) -> Unit = {},
     onPhotoClick: (Long) -> Unit,
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val activeAlbum = state.selectedAlbumId?.let { id ->
@@ -77,6 +78,9 @@ fun PhotosScreen(
     PicaCategoryDrawerSheet(
         onAiSearchPillClick = onAiSearchPillClick,
         onSettingsClick = onSettingsClick,
+        onCloseDrawer = {
+            if (activeAlbum != null) onSelectAlbum(null) else onBack()
+        },
         drawerKey = state.category,
         modifier = modifier,
     ) {
@@ -87,15 +91,6 @@ fun PhotosScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
         ) {
-            if (activeAlbum != null) {
-                Image(
-                    painter = painterResource(id = AppIcons.Drawables.BackArrow),
-                    contentDescription = stringResource(R.string.action_back),
-                    modifier = Modifier
-                        .size(width = 18.dp, height = 16.dp)
-                        .clickable { onSelectAlbum(null) },
-                )
-            }
             Text(
                 text = headerTitle,
                 style = MaterialTheme.typography.titleLarge,

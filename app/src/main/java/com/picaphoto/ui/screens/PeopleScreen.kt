@@ -78,6 +78,7 @@ fun PeopleScreen(
     PicaCategoryDrawerSheet(
         onAiSearchPillClick = onAiSearchPillClick,
         onSettingsClick = onSettingsClick,
+        onCloseDrawer = onBack ?: {},
         modifier = modifier,
     ) {
         Row(
@@ -87,15 +88,6 @@ fun PeopleScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
         ) {
-            if (onBack != null) {
-                Image(
-                    painter = painterResource(id = AppIcons.Drawables.BackArrow),
-                    contentDescription = stringResource(R.string.action_back),
-                    modifier = Modifier
-                        .size(width = 18.dp, height = 16.dp)
-                        .clickable(onClick = onBack),
-                )
-            }
             Text(
                 text = stringResource(R.string.people_title),
                 style = MaterialTheme.typography.titleLarge,

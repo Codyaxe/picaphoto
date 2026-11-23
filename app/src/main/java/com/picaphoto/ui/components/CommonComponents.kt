@@ -1,17 +1,13 @@
 package com.picaphoto.ui.components
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +16,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -46,22 +43,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -75,13 +71,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import coil3.compose.AsyncImage
 import com.picaphoto.R
 import com.picaphoto.domain.PhotoResult
 import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 enum class PicaNavTab {
     PHOTOS,
@@ -148,74 +148,199 @@ fun rememberAnimatedAiBrush(
 
 /**
  * Shared scaffold for category drawers (People, Places, Albums, Dates, GIFs, Videos):
- * keeps the cherry header anchored while the rounded sheet slides up smoothly like a drawer.
+ * keeps the cherry header anchored while the rounded sheet slides up smoothly like a drawer,
+ * morphing the Home search box into the animated top-bar AI Search pill with a centered
+ * downward chevron circle pill as the back/close button.
  */
 @Composable
 fun PicaCategoryDrawerSheet(
     onAiSearchPillClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onCloseDrawer: () -> Unit = {},
     modifier: Modifier = Modifier,
     drawerKey: Any? = Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var drawerVisible by remember { mutableStateOf(false) }
+    val drawerProgress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val animatedAiBrush = rememberAnimatedAiBrush()
 
     LaunchedEffect(drawerKey) {
-        drawerVisible = false
-        withFrameNanos { }
-        drawerVisible = true
+        drawerProgress.snapTo(0f)
+        drawerProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = DesignTokens.Motion.drawerSlideMs,
+                easing = DesignTokens.Motion.standardEasing,
+            ),
+        )
     }
 
-    DisposableEffect(Unit) {
-        onDispose { drawerVisible = false }
+    val closeWithAnimation: () -> Unit = {
+        scope.launch {
+            drawerProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = DesignTokens.Motion.normalMs,
+                    easing = DesignTokens.Motion.standardEasing,
+                ),
+            )
+            onCloseDrawer()
+        }
     }
 
     PicaCherryBackdrop(modifier = modifier) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            PicaTopHeaderBar(
-                showAiSearchPill = true,
-                onAiSearchPillClick = onAiSearchPillClick,
-                onSettingsClick = onSettingsClick,
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val progress = drawerProgress.value
+            val companionStageDp = 216.dp
+            val companionStagePx = with(LocalDensity.current) { companionStageDp.toPx() }
+            val headerHeight = DesignTokens.ComponentSize.headerHeight
+            val pillWidth = 114.dp
+            val pillHeight = DesignTokens.ComponentSize.aiPillHeight
+            val homeSearchLeft = DesignTokens.Spacing.s15 + DesignTokens.Spacing.s10
+            val homeSearchWidth = (maxWidth - 114.dp).coerceAtLeast(pillWidth)
+            val homeSearchTop = headerHeight + companionStageDp + DesignTokens.Spacing.s15
+            val pillLeft = (maxWidth - pillWidth) / 2f
+            val pillTop = (headerHeight - pillHeight) / 2f
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            ) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = drawerVisible,
-                    enter = slideInVertically(
-                        initialOffsetY = { fullHeight -> fullHeight },
-                        animationSpec = tween(
-                            durationMillis = DesignTokens.Motion.drawerSlideMs,
-                            easing = DesignTokens.Motion.standardEasing,
-                        ),
-                    ) + fadeIn(tween(DesignTokens.Motion.fastMs)),
-                    exit = slideOutVertically(
-                        targetOffsetY = { fullHeight -> fullHeight },
-                        animationSpec = tween(
-                            durationMillis = DesignTokens.Motion.normalMs,
-                            easing = DesignTokens.Motion.standardEasing,
-                        ),
-                    ) + fadeOut(tween(DesignTokens.Motion.fastMs)),
-                    modifier = Modifier.fillMaxSize(),
+            val morphX = lerp(homeSearchLeft, pillLeft, progress)
+            val morphY = lerp(homeSearchTop, pillTop, progress)
+            val morphWidth = lerp(homeSearchWidth, pillWidth, progress)
+            val morphHeight = lerp(DesignTokens.ComponentSize.searchBoxHeight, pillHeight, progress)
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                PicaTopHeaderBar(
+                    showAiSearchPill = false,
+                    onAiSearchPillClick = {},
+                    onSettingsClick = onSettingsClick,
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
                 ) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        shape = RoundedCornerShape(
-                            topStart = DesignTokens.Radii.sheet,
-                            topEnd = DesignTokens.Radii.sheet,
-                        ),
-                        color = MaterialTheme.colorScheme.background,
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .offset {
+                                IntOffset(0, ((1f - progress) * companionStagePx).roundToInt())
+                            },
                     ) {
-                        Column(
+                        Surface(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = DesignTokens.Spacing.s15)
-                                .padding(horizontal = DesignTokens.Spacing.s15),
-                            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                            content = content,
+                                .padding(top = 12.dp),
+                            shape = RoundedCornerShape(
+                                topStart = DesignTokens.Radii.sheet,
+                                topEnd = DesignTokens.Radii.sheet,
+                            ),
+                            color = MaterialTheme.colorScheme.background,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = DesignTokens.Spacing.s15)
+                                    .padding(horizontal = DesignTokens.Spacing.s15)
+                                    .graphicsLayer {
+                                        alpha = ((progress - 0.15f) / 0.85f).coerceIn(0f, 1f)
+                                    },
+                                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                content = content,
+                            )
+                        }
+
+                        // Centered downward chevron circle pill (drawer back/close button)
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.background,
+                            shadowElevation = DesignTokens.Elevation.low,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .size(DesignTokens.IconSize.chevronPill)
+                                .clip(CircleShape)
+                                .graphicsLayer {
+                                    alpha = (progress * 1.4f).coerceIn(0f, 1f)
+                                }
+                                .clickable(onClick = closeWithAnimation),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Image(
+                                    painter = painterResource(id = AppIcons.Drawables.ChevronUpPill),
+                                    contentDescription = stringResource(R.string.action_back),
+                                    modifier = Modifier
+                                        .size(DesignTokens.IconSize.chevronPill)
+                                        .rotate(180f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Morphing overlay: Home AI search box smoothly travels & shrinks into the top-bar AI pill
+            Box(
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .offset(x = morphX, y = morphY)
+                    .size(width = morphWidth, height = morphHeight)
+                    .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(brush = animatedAiBrush, alpha = (progress * 1.1f).coerceIn(0f, 1f))
+                    .clickable(onClick = onAiSearchPillClick),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                val searchAlpha = (1f - progress * 2.1f).coerceIn(0f, 1f)
+                val pillAlpha = ((progress - 0.30f) / 0.70f).coerceIn(0f, 1f)
+
+                if (searchAlpha > 0.01f) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = DesignTokens.Spacing.s10)
+                            .graphicsLayer { alpha = searchAlpha },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+                    ) {
+                        Box(
+                            modifier = Modifier.width(40.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.SearchPurple),
+                                contentDescription = null,
+                                modifier = Modifier.size(DesignTokens.IconSize.search),
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.home_search_placeholder),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                if (pillAlpha > 0.01f) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = DesignTokens.Spacing.md)
+                            .graphicsLayer { alpha = pillAlpha },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.CenterHorizontally),
+                    ) {
+                        Image(
+                            painter = painterResource(id = AppIcons.Drawables.SearchWhite),
+                            contentDescription = null,
+                            modifier = Modifier.size(DesignTokens.IconSize.sm),
+                        )
+                        Text(
+                            text = stringResource(R.string.home_search_pill),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.background,
+                            maxLines = 1,
                         )
                     }
                 }

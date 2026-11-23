@@ -96,7 +96,8 @@ fun PicaphotoApp(
     val showBottomBar = currentRoute in setOf(Routes.SEARCH, Routes.PHOTOS, Routes.PEOPLE, Routes.CAMERA) &&
         !searchUiState.isListening
     val selectedTab: PicaNavTab? = when (currentRoute) {
-        Routes.PHOTOS, Routes.PEOPLE -> PicaNavTab.PHOTOS
+        Routes.PHOTOS -> PicaNavTab.PHOTOS
+        Routes.PEOPLE -> null
         Routes.CAMERA -> PicaNavTab.CAMERA
         Routes.SEARCH -> if (searchUiState.isViewingAllResults) null else PicaNavTab.HOME
         else -> null
@@ -140,9 +141,32 @@ fun PicaphotoApp(
         photosViewModel.refreshPermissions()
     }
 
+    fun navigateHome(resetToDashboard: Boolean = true) {
+        if (resetToDashboard) {
+            if (searchUiState.isViewingAllResults) {
+                searchViewModel.closeSeeAllResults()
+            }
+            if (searchUiState.isChatMode) {
+                searchViewModel.exitChatMode()
+            }
+        }
+        val popped = navController.popBackStack(Routes.SEARCH, inclusive = false)
+        if (!popped) {
+            navController.navigate(Routes.SEARCH) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+
     fun navigateTopTab(route: String) {
+        if (route == Routes.SEARCH) {
+            navigateHome(resetToDashboard = true)
+            return
+        }
         navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
+            popUpTo(Routes.SEARCH) {
+                inclusive = false
                 saveState = true
             }
             launchSingleTop = true
@@ -290,7 +314,7 @@ fun PicaphotoApp(
                     state = photosState,
                     onAiSearchPillClick = {
                         searchViewModel.openChatMode()
-                        navigateTopTab(Routes.SEARCH)
+                        navigateHome(resetToDashboard = false)
                     },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                     onTogglePlaceFilter = photosViewModel::togglePlaceFilter,
@@ -300,6 +324,7 @@ fun PicaphotoApp(
                     onPhotoClick = { photoId ->
                         navController.navigate(Routes.viewer(photoId))
                     },
+                    onBack = { navigateHome() },
                 )
             }
 
@@ -349,7 +374,7 @@ fun PicaphotoApp(
                     onDeleteAllFaceData = peopleViewModel::deleteAllFaceData,
                     onAiSearchPillClick = {
                         searchViewModel.openChatMode()
-                        navigateTopTab(Routes.SEARCH)
+                        navigateHome(resetToDashboard = false)
                     },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                     onBack = { navController.popBackStack() },
