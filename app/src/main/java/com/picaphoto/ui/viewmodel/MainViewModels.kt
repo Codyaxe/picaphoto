@@ -376,16 +376,22 @@ class SearchViewModel(
 
         searchJob = viewModelScope.launch {
             try {
-                val knownPeople = withContext(Dispatchers.IO) {
-                    container.database.faceDao().getAllNamedPeople()
+                val results = withContext(Dispatchers.Default) {
+                    val knownPeople = container.database.faceDao().getAllNamedPeople()
+                    val parsed = container.queryParser.parse(
+                        rawQuery = raw,
+                        knownPeople = knownPeople,
+                        knownPlaces = container.geocoder.cityNames,
+                        placeFilterEnabled = _state.value.permissions.hasMediaLocation,
+                    )
+                    container.ranker.search(parsed)
                 }
                 val parsed = container.queryParser.parse(
                     rawQuery = raw,
-                    knownPeople = knownPeople,
+                    knownPeople = emptyList(),
                     knownPlaces = container.geocoder.cityNames,
                     placeFilterEnabled = _state.value.permissions.hasMediaLocation,
                 )
-                val results = container.ranker.search(parsed)
                 val reply = if (results.isEmpty()) {
                     container.companionLogic.notFound()
                 } else {

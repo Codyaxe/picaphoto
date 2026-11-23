@@ -5,7 +5,13 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +46,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,6 +78,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -861,7 +869,15 @@ private fun HomeAndChatUnifiedContent(
                                 }
 
                                 // Chat transcript list
+                                val chatListState = rememberLazyListState()
+                                val totalChatItems = state.chatMessages.size + if (state.isSearching) 1 else 0
+                                LaunchedEffect(totalChatItems) {
+                                    if (totalChatItems > 0) {
+                                        chatListState.animateScrollToItem(totalChatItems - 1)
+                                    }
+                                }
                                 LazyColumn(
+                                    state = chatListState,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f)
@@ -925,6 +941,11 @@ private fun HomeAndChatUnifiedContent(
                                                     onSeeAllClick = onSeeAllResults,
                                                 )
                                             }
+                                        }
+                                    }
+                                    if (state.isSearching) {
+                                        item(key = "pica_thinking_bubble") {
+                                            PicaThinkingDotsBubble()
                                         }
                                     }
                                 }
@@ -1027,6 +1048,66 @@ private fun HomeAndChatUnifiedContent(
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun PicaThinkingDotsBubble() {
+    val transition = rememberInfiniteTransition(label = "pica_thinking_dots")
+    val density = LocalDensity.current
+    val jumpPx = with(density) { 6.dp.toPx() }
+    val baseColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
+    val highlightColor = MaterialTheme.colorScheme.primary
+
+    val dotPhases = List(3) { idx ->
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 480, easing = DesignTokens.Motion.standardEasing),
+                repeatMode = RepeatMode.Reverse,
+                initialStartOffset = StartOffset(idx * 150),
+            ),
+            label = "thinking_dot_$idx",
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PicaChatAvatar()
+        Surface(
+            shape = RoundedCornerShape(DesignTokens.Radii.bubble),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = DesignTokens.Spacing.lg,
+                    vertical = DesignTokens.Spacing.s15,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+            ) {
+                for (phaseState in dotPhases) {
+                    val p = phaseState.value
+                    val dotColor = lerpColor(baseColor, highlightColor, p)
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .graphicsLayer {
+                                translationY = -jumpPx * p
+                                val s = 0.86f + 0.28f * p
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                }
+            }
         }
     }
 }
