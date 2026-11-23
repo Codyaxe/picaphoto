@@ -79,16 +79,11 @@
 2. Once booted to the Android home screen, install and launch PicaPhoto:
    ```powershell
    $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-   & $adb install -r "app\build\outputs\apk\debug\app-debug.apk"
-   & $adb shell am start -n com.picaphoto/.MainActivity
-   ```
-   ```powershell
-   $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-   & $adb -s emulator-5850 devices
    & $adb -s emulator-5850 shell am force-stop com.picaphoto
    & $adb -s emulator-5850 install -r "app\build\outputs\apk\debug\app-debug.apk"
+   & $adb -s emulator-5850 shell am start -W -n com.picaphoto/.MainActivity
    ```
-   _(If using `-ports 5850,5851`, pass `-s emulator-5850` to `adb` if multiple devices are attached.)_
+   _(If using default ports `5554`, omit `-s emulator-5850`.)_
 
 ## Expected Model & Asset Paths
 
@@ -103,7 +98,7 @@ Place binary assets under `app/src/main/assets/` (already configured with `noCom
 | `assets/models/mobilefacenet.tflite`            | `[1, 112, 112, 3]` NHWC or `[1, 3, 112, 112]` NCHW                          | `[1, 192]` or `[2, 128]` normalized | Export MobileFaceNet to TFLite/LiteRT                                   |
 | `assets/models/vosk-model-small-en-us/`         | Extracted Vosk small-en-us directory (`am/`, `conf/`, `graph/`, `ivector/`) | —                                   | Download `vosk-model-small-en-us-0.15` from Alpha Cephei and unzip here |
 | `assets/geo/cities.bin`                         | Compact `PGEO` binary gazetteer                                             | —                                   | Run `tools/build_gazetteer.py` on GeoNames `cities15000.txt`            |
-| `res/raw/<id>.ogg` (optional)                   | Companion voice lines                                                       | —                                   | See `VOICE_LINES.md`                                                    |
+| `res/raw/<id>.ogg`                              | Companion voice lines (`greet`..`error`)                                    | —                                   | Bundled (`9` clips; see `VOICE_LINES.md`)                               |
 | `res/drawable-nodpi/companion_*.png` (optional) | Companion sprites                                                           | —                                   | See `DESIGN_HANDOFF.md`                                                 |
 
 ## Attribution & Licenses

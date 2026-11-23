@@ -1,6 +1,6 @@
 # Remaining Missing & Optional Items
 
-All required offline AI models, tokenizer files, Vosk speech model, GeoNames city gazetteer, Figma UI screens, fonts, icons, and local debug build setup are complete. Only the items below remain.
+All required offline AI models, tokenizer files, Vosk speech model, GeoNames city gazetteer, bundled companion `.ogg` voice lines, Figma UI screens, fonts, icons, and local debug build setup are complete. Only the items below remain.
 
 ---
 
@@ -11,7 +11,7 @@ app/src/main/res/
 ├── drawable-nodpi/
 │   └── [ ] companion_*.png          # Optional: 6 expression override sprites
 ├── raw/
-│   └── [ ] greet.ogg ... error.ogg  # Optional: custom voice clips
+│   └── [x] greet.ogg ... error.ogg  # Bundled: all 9 companion voice clips
 └── mipmap-*/                        # Missing: app launcher icons (ic_launcher)
 ```
 
@@ -33,8 +33,8 @@ app/src/main/res/
 1. **6-Expression Character Sprites** *(optional — Figma `pica_eyes_open` / `pica_eyes_closed` are active by default)*:
    - [ ] Drop all 6 (`512 × 512 px` transparent PNG) into `app/src/main/res/drawable-nodpi/`:
      `companion_idle.png`, `companion_listening.png`, `companion_thinking.png`, `companion_happy.png`, `companion_not_found.png`, `companion_error.png` (+ optional `companion_mouth_open.png`).
-2. **Custom Voice Clips** *(optional — Android `TextToSpeech` + speech bubble are active by default)*:
-   - [ ] Add `.ogg` clips normalized to `-16 LUFS` in `app/src/main/res/raw/` matching [VOICE_LINES.md](VOICE_LINES.md) (`greet.ogg`, `listening.ogg`, `searching.ogg`, `found_many.ogg`, `found_few.ogg`, `not_found.ogg`, `mic_denied.ogg`, `tts_missing.ogg`, `error.ogg`).
+2. **Custom Voice Clips** *(bundled in `app/src/main/res/raw/`)*:
+   - [x] Added all 9 `.ogg` clips in `app/src/main/res/raw/` matching [VOICE_LINES.md](VOICE_LINES.md) (`greet.ogg`, `listening.ogg`, `searching.ogg`, `found_many.ogg`, `found_few.ogg`, `not_found.ogg`, `mic_denied.ogg`, `tts_missing.ogg`, `error.ogg`).
 3. **Device Offline TTS Pack** *(phone setting to speak dynamic names)*:
    - [ ] On the Android phone: **Settings → System → Languages & input → Text-to-speech output → Speech Services by Google → Install voice data → English**.
 
