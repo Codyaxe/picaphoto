@@ -434,6 +434,10 @@ fun PicaphotoApp(
                     onClearAllFilters = photosViewModel::clearAllFilters,
                     onSetGridColumns = photosViewModel::setGridColumns,
                     onSelectAlbum = photosViewModel::selectAlbum,
+                    onCreateAlbum = photosViewModel::createAlbum,
+                    onRenameAlbum = photosViewModel::renameAlbum,
+                    onMovePhotosToAlbum = photosViewModel::movePhotosToAlbum,
+                    onDeletePhotos = photosViewModel::deletePhotos,
                     onPhotoClick = { photoId ->
                         navController.navigate(Routes.viewer(photoId))
                     },

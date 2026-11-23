@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import com.picaphoto.AppContainer
 import com.picaphoto.R
+import com.picaphoto.data.AlbumEntity
 import com.picaphoto.data.AppSettings
 import com.picaphoto.data.AssetAvailability
 import com.picaphoto.data.PerfSnapshot
@@ -600,6 +601,8 @@ data class AlbumSummary(
     val name: String,
     val coverUri: String,
     val photos: List<PhotoResult>,
+    val isCustom: Boolean = false,
+    val customAlbumId: Long? = null,
 )
 
 data class PhotosUiState(
@@ -659,8 +662,10 @@ class PhotosViewModel(
     val state: StateFlow<PhotosUiState> = combine(
         container.database.photoDao().observeAllPhotos(),
         container.database.faceDao().observePhotoNamedPeople(),
+        container.database.albumDao().observeAllAlbums(),
+        container.database.albumDao().observeAllAlbumPhotos(),
         _controls,
-    ) { entities, namedPeopleRows, controls ->
+    ) { entities, namedPeopleRows, customAlbums, albumPhotoRefs, controls ->
         val hasLocation = controls.hasLocation
         val zone = ZoneId.systemDefault()
         val nowMillis = System.currentTimeMillis()
@@ -773,36 +778,64 @@ class PhotosViewModel(
             )
         }
 
-        val albumBuckets = sorted.groupBy { photo ->
+        val photoToResult: (com.picaphoto.data.PhotoEntity) -> PhotoResult = {
+            PhotoResult(
+                id = it.id,
+                uri = it.uri,
+                dateTaken = it.dateTaken,
+                placeName = it.placeName,
+                city = it.city,
+                score = 1f,
+            )
+        }
+        val sortedById = sorted.associateBy { it.id }
+        val assignedPhotoIds = albumPhotoRefs.map { it.photoId }.toSet()
+        val albumIdToPhotoIds = albumPhotoRefs.groupBy({ it.albumId }, { it.photoId })
+
+        val customAlbumSummaries = customAlbums.map { album ->
+            val memberIds = albumIdToPhotoIds[album.id].orEmpty().toSet()
+            val memberPhotos = sorted.filter { it.id in memberIds }.map(photoToResult)
+            AlbumSummary(
+                id = "custom_${album.id}",
+                name = album.name,
+                coverUri = memberPhotos.firstOrNull()?.uri.orEmpty(),
+                photos = memberPhotos,
+                isCustom = true,
+                customAlbumId = album.id,
+            )
+        }
+
+        val unassignedPhotos = sorted.filter { it.id !in assignedPhotoIds }
+        val albumBuckets = unassignedPhotos.groupBy { photo ->
             when {
                 hasLocation && !photo.city.isNullOrBlank() -> photo.city
                 photo.dateTaken > 0L -> Instant.ofEpochMilli(photo.dateTaken).atZone(zone).year.toString()
                 else -> unknownLabel
             }
         }
-        val mappedAlbums = albumBuckets.map { (name, list) ->
-            val mapped = list.map {
-                PhotoResult(
-                    id = it.id,
-                    uri = it.uri,
-                    dateTaken = it.dateTaken,
-                    placeName = it.placeName,
-                    city = it.city,
-                    score = 1f,
-                )
-            }
+        val autoAlbums = albumBuckets.map { (name, list) ->
+            val mapped = list.map(photoToResult)
             AlbumSummary(
-                id = name,
+                id = "auto_$name",
                 name = name,
                 coverUri = mapped.firstOrNull()?.uri.orEmpty(),
                 photos = mapped,
+                isCustom = false,
+                customAlbumId = null,
             )
         }
+        val mappedAlbums = customAlbumSummaries + autoAlbums
         val sortedAlbums = when (controls.sortField) {
             PhotoSortField.DATE -> if (controls.sortDirection == PhotoSortDirection.DESCENDING) {
-                mappedAlbums.sortedByDescending { it.photos.maxOfOrNull(PhotoResult::dateTaken) ?: 0L }
+                mappedAlbums.sortedWith(
+                    compareByDescending<AlbumSummary> { it.isCustom }
+                        .thenByDescending { it.photos.maxOfOrNull(PhotoResult::dateTaken) ?: Long.MAX_VALUE },
+                )
             } else {
-                mappedAlbums.sortedBy { it.photos.minOfOrNull(PhotoResult::dateTaken) ?: 0L }
+                mappedAlbums.sortedWith(
+                    compareByDescending<AlbumSummary> { it.isCustom }
+                        .thenBy { it.photos.minOfOrNull(PhotoResult::dateTaken) ?: 0L },
+                )
             }
             PhotoSortField.NAME -> if (controls.sortDirection == PhotoSortDirection.ASCENDING) {
                 mappedAlbums.sortedBy { it.name.lowercase() }
@@ -810,6 +843,8 @@ class PhotosViewModel(
                 mappedAlbums.sortedByDescending { it.name.lowercase() }
             }
         }
+        // Keep sortedById referenced cleanly if needed
+        sortedById.size
 
         PhotosUiState(
             category = controls.category,
@@ -849,6 +884,81 @@ class PhotosViewModel(
 
     fun selectAlbum(albumId: String?) {
         _controls.update { it.copy(selectedAlbumId = albumId) }
+    }
+
+    fun createAlbum(name: String, initialPhotoIds: Collection<Long> = emptyList()) {
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val albumId = container.database.albumDao().insertAlbum(
+                AlbumEntity(name = cleaned, createdAt = now),
+            )
+            if (initialPhotoIds.isNotEmpty()) {
+                container.database.albumDao().movePhotosToAlbum(
+                    photoIds = initialPhotoIds.toList(),
+                    targetAlbumId = albumId,
+                    nowMillis = now,
+                )
+            }
+        }
+    }
+
+    fun renameAlbum(album: AlbumSummary, newName: String) {
+        val cleaned = newName.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val existingId = album.customAlbumId
+            if (existingId != null) {
+                container.database.albumDao().renameAlbum(existingId, cleaned)
+            } else {
+                val now = System.currentTimeMillis()
+                val newId = container.database.albumDao().insertAlbum(
+                    AlbumEntity(name = cleaned, createdAt = now),
+                )
+                val memberIds = album.photos.map { it.id }
+                if (memberIds.isNotEmpty()) {
+                    container.database.albumDao().movePhotosToAlbum(
+                        photoIds = memberIds,
+                        targetAlbumId = newId,
+                        nowMillis = now,
+                    )
+                }
+                if (_controls.value.selectedAlbumId == album.id) {
+                    _controls.update { it.copy(selectedAlbumId = "custom_$newId") }
+                }
+            }
+        }
+    }
+
+    fun movePhotosToAlbum(photoIds: Collection<Long>, targetAlbum: AlbumSummary) {
+        if (photoIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val targetId = targetAlbum.customAlbumId ?: run {
+                val createdId = container.database.albumDao().insertAlbum(
+                    AlbumEntity(name = targetAlbum.name, createdAt = now),
+                )
+                val existingIds = targetAlbum.photos.map { it.id }
+                if (existingIds.isNotEmpty()) {
+                    container.database.albumDao().movePhotosToAlbum(existingIds, createdId, now)
+                }
+                createdId
+            }
+            container.database.albumDao().movePhotosToAlbum(
+                photoIds = photoIds.toList(),
+                targetAlbumId = targetId,
+                nowMillis = now,
+            )
+        }
+    }
+
+    fun deletePhotos(photoIds: Collection<Long>) {
+        if (photoIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            container.database.photoDao().deleteByIds(photoIds.toList())
+            container.database.faceDao().deleteEmptyGroups()
+        }
     }
 
     fun setSortField(field: PhotoSortField) {
@@ -1241,6 +1351,7 @@ class SettingsViewModel(
     fun deleteAllLocalData() {
         viewModelScope.launch(Dispatchers.IO) {
             container.indexingScheduler.cancelActiveIndexing()
+            container.database.albumDao().clearAll()
             container.database.faceDao().clearAllFaceData()
             container.database.photoDao().deleteAll()
             container.database.indexStateDao().clear()

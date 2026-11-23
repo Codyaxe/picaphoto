@@ -129,6 +129,44 @@ data class IndexStateEntity(
     }
 }
 
+@Entity(
+    tableName = "album",
+    indices = [Index(value = ["name"])],
+)
+data class AlbumEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val createdAt: Long,
+)
+
+@Entity(
+    tableName = "album_photo",
+    primaryKeys = ["albumId", "photoId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = AlbumEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["albumId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = PhotoEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["photoId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["albumId"]),
+        Index(value = ["photoId"]),
+    ],
+)
+data class AlbumPhotoCrossRef(
+    val albumId: Long,
+    val photoId: Long,
+    val addedAt: Long,
+)
+
 /** Lightweight projection for fast in-memory vector ranking. */
 data class PhotoVectorRow(
     val id: Long,

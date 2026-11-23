@@ -19,10 +19,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -883,6 +885,7 @@ fun PicaChatAvatar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SquarePhotoTile(
     photo: PhotoResult,
@@ -890,13 +893,36 @@ fun SquarePhotoTile(
     modifier: Modifier = Modifier,
     placeholderColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     overlayText: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
 ) {
     Box(
         modifier = modifier
             .aspectRatio(1f)
             .clip(RoundedCornerShape(DesignTokens.Radii.sm))
             .background(placeholderColor)
-            .clickable(onClick = onClick),
+            .then(
+                if (selected) {
+                    Modifier.border(
+                        width = 2.5.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(DesignTokens.Radii.sm),
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (photo.uri.isNotBlank()) {
@@ -906,6 +932,40 @@ fun SquarePhotoTile(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+            )
+        }
+        if (selectionMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.38f),
+                    )
+                    .border(
+                        width = 1.5.dp,
+                        color = DesignTokens.LightColors.pureWhite,
+                        shape = CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Icon(
+                        imageVector = AppIcons.Check,
+                        contentDescription = null,
+                        tint = DesignTokens.LightColors.pureWhite,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
         }
         if (overlayText != null) {
             Box(
@@ -1116,10 +1176,12 @@ fun PicaPillActionButton(
     modifier: Modifier = Modifier,
     isPrimary: Boolean = true,
     isDestructive: Boolean = false,
+    useGradient: Boolean = true,
     leadingIcon: ImageVector? = null,
 ) {
     val bgModifier = when {
-        isPrimary && !isDestructive -> Modifier.background(PicaphotoTheme.extendedColors.buttonBrush)
+        isPrimary && !isDestructive && useGradient -> Modifier.background(PicaphotoTheme.extendedColors.buttonBrush)
+        isPrimary && !isDestructive -> Modifier.background(MaterialTheme.colorScheme.primary)
         isDestructive -> Modifier.background(MaterialTheme.colorScheme.errorContainer)
         else -> Modifier.background(MaterialTheme.colorScheme.background)
     }

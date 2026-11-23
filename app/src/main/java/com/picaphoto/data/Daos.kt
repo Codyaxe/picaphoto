@@ -39,6 +39,9 @@ interface PhotoDao {
     @Query("DELETE FROM photo WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("DELETE FROM photo WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
     @Query(
         """
         SELECT p.id, p.uri, p.dateTaken, p.placeName, p.city, p.embedding
@@ -226,4 +229,47 @@ interface IndexStateDao {
 
     @Query("DELETE FROM index_state")
     suspend fun clear()
+}
+
+@Dao
+interface AlbumDao {
+    @Query("SELECT * FROM album ORDER BY createdAt DESC")
+    fun observeAllAlbums(): Flow<List<AlbumEntity>>
+
+    @Query("SELECT * FROM album_photo")
+    fun observeAllAlbumPhotos(): Flow<List<AlbumPhotoCrossRef>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAlbum(album: AlbumEntity): Long
+
+    @Query("UPDATE album SET name = :newName WHERE id = :albumId")
+    suspend fun renameAlbum(albumId: Long, newName: String)
+
+    @Query("DELETE FROM album WHERE id = :albumId")
+    suspend fun deleteAlbum(albumId: Long)
+
+    @Query("DELETE FROM album_photo WHERE photoId IN (:photoIds)")
+    suspend fun removePhotosFromAllAlbums(photoIds: List<Long>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAlbumPhotos(refs: List<AlbumPhotoCrossRef>)
+
+    @Transaction
+    suspend fun movePhotosToAlbum(photoIds: List<Long>, targetAlbumId: Long, nowMillis: Long) {
+        if (photoIds.isEmpty()) return
+        removePhotosFromAllAlbums(photoIds)
+        insertAlbumPhotos(photoIds.map { AlbumPhotoCrossRef(albumId = targetAlbumId, photoId = it, addedAt = nowMillis) })
+    }
+
+    @Query("DELETE FROM album_photo")
+    suspend fun deleteAllAlbumPhotos()
+
+    @Query("DELETE FROM album")
+    suspend fun deleteAllAlbums()
+
+    @Transaction
+    suspend fun clearAll() {
+        deleteAllAlbumPhotos()
+        deleteAllAlbums()
+    }
 }

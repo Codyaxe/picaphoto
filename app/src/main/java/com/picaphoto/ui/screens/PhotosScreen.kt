@@ -1,8 +1,21 @@
 package com.picaphoto.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,16 +24,30 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +69,7 @@ import com.picaphoto.R
 import com.picaphoto.ui.components.EmptyStateCard
 import com.picaphoto.ui.components.PicaCategoryDrawerSheet
 import com.picaphoto.ui.components.PicaPhotoOrganizerOverlay
+import com.picaphoto.ui.components.PicaPillActionButton
 import com.picaphoto.ui.components.SquarePhotoTile
 import com.picaphoto.ui.components.StatusBanner
 import com.picaphoto.ui.design.AppIcons
@@ -56,7 +84,8 @@ import com.picaphoto.ui.viewmodel.PhotoSortField
 import com.picaphoto.ui.viewmodel.PhotosUiState
 
 /**
- * Implements Figma "Photos (Date default)" (37:585) and "Album" (37:1108).
+ * Implements Figma "Photos (Date default)" (37:585) and "Album" (37:1108)
+ * with custom album creation/renaming and multi-select move/delete support.
  */
 @Composable
 fun PhotosScreen(
@@ -75,6 +104,10 @@ fun PhotosScreen(
     onClearAllFilters: () -> Unit = {},
     onSetGridColumns: (Int) -> Unit = {},
     onSelectAlbum: (String?) -> Unit = {},
+    onCreateAlbum: (String, Collection<Long>) -> Unit = { _, _ -> },
+    onRenameAlbum: (AlbumSummary, String) -> Unit = { _, _ -> },
+    onMovePhotosToAlbum: (Collection<Long>, AlbumSummary) -> Unit = { _, _ -> },
+    onDeletePhotos: (Collection<Long>) -> Unit = {},
     onPhotoClick: (Long) -> Unit,
     onBack: () -> Unit = {},
     closeRequestToken: Int = 0,
@@ -83,18 +116,45 @@ fun PhotosScreen(
     modifier: Modifier = Modifier,
 ) {
     var activeOrganizerMode by remember { mutableStateOf<OrganizerPanelMode?>(null) }
+    var selectedPhotoIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showCreateAlbumDialog by remember { mutableStateOf(false) }
+    var pendingMovePhotoIdsForNewAlbum by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var renamingAlbum by remember { mutableStateOf<AlbumSummary?>(null) }
+    var showMovePickerDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
+    val isSelectionMode = selectedPhotoIds.isNotEmpty()
     val activeAlbum = state.selectedAlbumId?.let { id ->
         state.albums.firstOrNull { it.id == id }
     }
-    val isAlbumsOverview = state.category == PhotoCategoryFilter.ALBUMS && activeAlbum == null
+    val isAlbumsOverview = state.category == PhotoCategoryFilter.ALBUMS
+    val pageWhiteBg = if (isSystemInDarkTheme()) {
+        MaterialTheme.colorScheme.background
+    } else {
+        DesignTokens.LightColors.pureWhite
+    }
 
-    val headerTitle = when {
-        activeAlbum != null -> activeAlbum.name
-        state.category == PhotoCategoryFilter.PLACES -> stringResource(R.string.photos_places_title)
-        state.category == PhotoCategoryFilter.ALBUMS -> stringResource(R.string.photos_albums_title)
-        state.category == PhotoCategoryFilter.GIFS -> stringResource(R.string.photos_gifs_title)
-        state.category == PhotoCategoryFilter.VIDEOS -> stringResource(R.string.photos_videos_title)
+    val visiblePhotoIds = remember(activeAlbum, state.sections) {
+        if (activeAlbum != null) {
+            activeAlbum.photos.map { it.id }
+        } else {
+            state.sections.flatMap { sec -> sec.photos.map { it.id } }
+        }
+    }
+
+    val toggleSelectPhoto: (Long) -> Unit = { photoId ->
+        selectedPhotoIds = if (photoId in selectedPhotoIds) {
+            selectedPhotoIds - photoId
+        } else {
+            selectedPhotoIds + photoId
+        }
+    }
+
+    val headerTitle = when (state.category) {
+        PhotoCategoryFilter.PLACES -> stringResource(R.string.photos_places_title)
+        PhotoCategoryFilter.ALBUMS -> stringResource(R.string.photos_albums_title)
+        PhotoCategoryFilter.GIFS -> stringResource(R.string.photos_gifs_title)
+        PhotoCategoryFilter.VIDEOS -> stringResource(R.string.photos_videos_title)
         else -> stringResource(R.string.photos_all_title)
     }
 
@@ -103,59 +163,49 @@ fun PhotosScreen(
             onAiSearchPillClick = onAiSearchPillClick,
             onSettingsClick = onSettingsClick,
             onCloseDrawer = {
-                if (activeAlbum != null) onSelectAlbum(null) else onBack()
+                selectedPhotoIds = emptySet()
+                onBack()
             },
             closeRequestToken = closeRequestToken,
             fadeInFromWhiteOnOpen = fadeInFromWhiteOnOpen,
             onConsumedWhiteEntry = onConsumedWhiteEntry,
             drawerKey = state.category,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-            ) {
-                Text(
-                    text = headerTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f),
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(modifier = Modifier.clickable { activeOrganizerMode = OrganizerPanelMode.FILTER }) {
-                        Image(
-                            painter = painterResource(id = AppIcons.Drawables.Filter),
-                            contentDescription = stringResource(R.string.photos_filter_cd),
-                            modifier = Modifier.size(DesignTokens.IconSize.organizer),
-                        )
-                        if (state.hasActiveFilters) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondary),
-                            )
+            // Header bar: switches smoothly to Selection Header when photos are selected
+            if (isSelectionMode && activeAlbum == null) {
+                SelectionHeaderRow(
+                    selectedCount = selectedPhotoIds.size,
+                    allSelected = selectedPhotoIds.size >= visiblePhotoIds.size && visiblePhotoIds.isNotEmpty(),
+                    onClearSelection = { selectedPhotoIds = emptySet() },
+                    onToggleSelectAll = {
+                        selectedPhotoIds = if (selectedPhotoIds.size >= visiblePhotoIds.size) {
+                            emptySet()
+                        } else {
+                            visiblePhotoIds.toSet()
                         }
-                    }
-                    Image(
-                        painter = painterResource(id = AppIcons.Drawables.Sort),
-                        contentDescription = stringResource(R.string.photos_sort_cd),
-                        modifier = Modifier
-                            .size(DesignTokens.IconSize.organizer)
-                            .clickable { activeOrganizerMode = OrganizerPanelMode.SORT },
+                    },
+                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                ) {
+                    Text(
+                        text = headerTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                    Image(
-                        painter = painterResource(id = AppIcons.Drawables.ViewGrid),
-                        contentDescription = stringResource(R.string.photos_grid_cd),
-                        modifier = Modifier
-                            .size(DesignTokens.IconSize.organizer)
-                            .clickable { activeOrganizerMode = OrganizerPanelMode.VIEW },
+                    OrganizerToolbarIcons(
+                        hasActiveFilters = state.hasActiveFilters,
+                        onOpenFilter = { activeOrganizerMode = OrganizerPanelMode.FILTER },
+                        onOpenSort = { activeOrganizerMode = OrganizerPanelMode.SORT },
+                        onOpenView = { activeOrganizerMode = OrganizerPanelMode.VIEW },
                     )
                 }
             }
@@ -173,29 +223,17 @@ fun PhotosScreen(
                     AlbumsGridContent(
                         albums = state.albums,
                         columns = state.gridColumns,
-                        onSelectAlbum = { album -> onSelectAlbum(album.id) },
+                        onCreateAlbumClick = {
+                            pendingMovePhotoIdsForNewAlbum = emptySet()
+                            showCreateAlbumDialog = true
+                        },
+                        onSelectAlbum = { album ->
+                            selectedPhotoIds = emptySet()
+                            onSelectAlbum(album.id)
+                        },
+                        onRenameAlbumClick = { album -> renamingAlbum = album },
                         modifier = Modifier.weight(1f),
                     )
-                }
-                activeAlbum != null -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(state.gridColumns),
-                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                        contentPadding = PaddingValues(
-                            start = DesignTokens.Spacing.s15,
-                            end = DesignTokens.Spacing.s15,
-                            bottom = DesignTokens.Spacing.lg,
-                        ),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        items(activeAlbum.photos, key = { it.id }) { photo ->
-                            SquarePhotoTile(
-                                photo = photo,
-                                onClick = { onPhotoClick(photo.id) },
-                            )
-                        }
-                    }
                 }
                 state.sections.isEmpty() -> {
                     Box(
@@ -219,7 +257,7 @@ fun PhotosScreen(
                         contentPadding = PaddingValues(
                             start = DesignTokens.Spacing.s15,
                             end = DesignTokens.Spacing.s15,
-                            bottom = DesignTokens.Spacing.lg,
+                            bottom = if (isSelectionMode) 96.dp else DesignTokens.Spacing.lg,
                         ),
                         modifier = Modifier.weight(1f),
                     ) {
@@ -238,11 +276,191 @@ fun PhotosScreen(
                             items(section.photos, key = { it.id }) { photo ->
                                 SquarePhotoTile(
                                     photo = photo,
-                                    onClick = { onPhotoClick(photo.id) },
+                                    selectionMode = isSelectionMode,
+                                    selected = photo.id in selectedPhotoIds,
+                                    onClick = {
+                                        if (isSelectionMode) toggleSelectPhoto(photo.id) else onPhotoClick(photo.id)
+                                    },
+                                    onLongClick = { toggleSelectPhoto(photo.id) },
                                 )
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Full-white child view for an open Album (matching Settings child screens with Back button)
+        AnimatedVisibility(
+            visible = activeAlbum != null,
+            enter = slideInHorizontally(
+                initialOffsetX = { it / 4 },
+                animationSpec = tween(DesignTokens.Motion.normalMs, easing = DesignTokens.Motion.standardEasing),
+            ) + fadeIn(tween(DesignTokens.Motion.fastMs)),
+            exit = slideOutHorizontally(
+                targetOffsetX = { it / 4 },
+                animationSpec = tween(220, easing = DesignTokens.Motion.standardEasing),
+            ) + fadeOut(tween(DesignTokens.Motion.fastMs)),
+        ) {
+            activeAlbum?.let { album ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(pageWhiteBg)
+                        .statusBarsPadding(),
+                ) {
+                    if (isSelectionMode) {
+                        SelectionHeaderRow(
+                            selectedCount = selectedPhotoIds.size,
+                            allSelected = selectedPhotoIds.size >= album.photos.size && album.photos.isNotEmpty(),
+                            onClearSelection = { selectedPhotoIds = emptySet() },
+                            onToggleSelectAll = {
+                                selectedPhotoIds = if (selectedPhotoIds.size >= album.photos.size) {
+                                    emptySet()
+                                } else {
+                                    album.photos.map { it.id }.toSet()
+                                }
+                            },
+                            modifier = Modifier.padding(vertical = DesignTokens.Spacing.sm),
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = DesignTokens.Spacing.s20, vertical = DesignTokens.Spacing.lg),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+                        ) {
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                                contentDescription = stringResource(R.string.action_back),
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clickable {
+                                        selectedPhotoIds = emptySet()
+                                        onSelectAlbum(null)
+                                    },
+                            )
+                            Text(
+                                text = album.name,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                onClick = { renamingAlbum = album },
+                                modifier = Modifier.size(30.dp),
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Edit,
+                                    contentDescription = stringResource(R.string.album_rename_cd),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            OrganizerToolbarIcons(
+                                hasActiveFilters = state.hasActiveFilters,
+                                onOpenFilter = { activeOrganizerMode = OrganizerPanelMode.FILTER },
+                                onOpenSort = { activeOrganizerMode = OrganizerPanelMode.SORT },
+                                onOpenView = { activeOrganizerMode = OrganizerPanelMode.VIEW },
+                            )
+                        }
+                    }
+
+                    if (album.photos.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            EmptyStateCard(
+                                icon = AppIcons.PhotoLibrary,
+                                title = stringResource(R.string.photos_empty_title),
+                                body = stringResource(R.string.photos_empty_body),
+                            )
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(state.gridColumns),
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                            contentPadding = PaddingValues(
+                                start = DesignTokens.Spacing.s20,
+                                end = DesignTokens.Spacing.s20,
+                                bottom = if (isSelectionMode) 96.dp else DesignTokens.Spacing.lg,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            items(album.photos, key = { it.id }) { photo ->
+                                SquarePhotoTile(
+                                    photo = photo,
+                                    selectionMode = isSelectionMode,
+                                    selected = photo.id in selectedPhotoIds,
+                                    onClick = {
+                                        if (isSelectionMode) toggleSelectPhoto(photo.id) else onPhotoClick(photo.id)
+                                    },
+                                    onLongClick = { toggleSelectPhoto(photo.id) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        BackHandler(enabled = activeAlbum != null && !isSelectionMode) {
+            selectedPhotoIds = emptySet()
+            onSelectAlbum(null)
+        }
+        BackHandler(enabled = isSelectionMode) {
+            selectedPhotoIds = emptySet()
+        }
+
+        // Animated Multi-Select Action Dock (Move to Album / Delete)
+        AnimatedVisibility(
+            visible = isSelectionMode,
+            enter = slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = tween(220, easing = DesignTokens.Motion.standardEasing),
+            ) + fadeIn(tween(180)),
+            exit = slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = tween(180, easing = DesignTokens.Motion.standardEasing),
+            ) + fadeOut(tween(150)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = DesignTokens.Spacing.lg, vertical = DesignTokens.Spacing.md),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(DesignTokens.Radii.sheet),
+                color = pageWhiteBg,
+                shadowElevation = DesignTokens.Elevation.high,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(DesignTokens.Spacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                ) {
+                    PicaPillActionButton(
+                        text = stringResource(R.string.photos_move_to_album),
+                        isPrimary = true,
+                        useGradient = false,
+                        leadingIcon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                        onClick = { showMovePickerDialog = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                    PicaPillActionButton(
+                        text = stringResource(R.string.action_delete),
+                        isPrimary = false,
+                        isDestructive = true,
+                        leadingIcon = AppIcons.Delete,
+                        onClick = { showDeleteConfirmDialog = true },
+                    )
                 }
             }
         }
@@ -276,29 +494,101 @@ fun PhotosScreen(
             onSelectGridColumns = onSetGridColumns,
         )
     }
+
+    if (showCreateAlbumDialog) {
+        AlbumNameDialog(
+            title = stringResource(R.string.album_create_title),
+            initialName = "",
+            confirmLabel = stringResource(R.string.album_create_action),
+            onDismiss = {
+                showCreateAlbumDialog = false
+                pendingMovePhotoIdsForNewAlbum = emptySet()
+            },
+            onConfirm = { newName ->
+                onCreateAlbum(newName, pendingMovePhotoIdsForNewAlbum)
+                if (pendingMovePhotoIdsForNewAlbum.isNotEmpty()) {
+                    selectedPhotoIds = emptySet()
+                }
+                showCreateAlbumDialog = false
+                pendingMovePhotoIdsForNewAlbum = emptySet()
+            },
+        )
+    }
+
+    renamingAlbum?.let { target ->
+        AlbumNameDialog(
+            title = stringResource(R.string.album_rename_title),
+            initialName = target.name,
+            confirmLabel = stringResource(R.string.action_save),
+            onDismiss = { renamingAlbum = null },
+            onConfirm = { updated ->
+                onRenameAlbum(target, updated)
+                renamingAlbum = null
+            },
+        )
+    }
+
+    if (showMovePickerDialog) {
+        MoveToAlbumDialog(
+            selectedCount = selectedPhotoIds.size,
+            albums = state.albums,
+            onDismiss = { showMovePickerDialog = false },
+            onCreateNewAlbum = {
+                showMovePickerDialog = false
+                pendingMovePhotoIdsForNewAlbum = selectedPhotoIds
+                showCreateAlbumDialog = true
+            },
+            onSelectAlbum = { targetAlbum ->
+                onMovePhotosToAlbum(selectedPhotoIds, targetAlbum)
+                selectedPhotoIds = emptySet()
+                showMovePickerDialog = false
+            },
+        )
+    }
+
+    if (showDeleteConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            containerColor = pageWhiteBg,
+            title = {
+                Text(text = stringResource(R.string.photos_delete_selected_title, selectedPhotoIds.size))
+            },
+            text = {
+                Text(text = stringResource(R.string.photos_delete_selected_body))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeletePhotos(selectedPhotoIds)
+                        selectedPhotoIds = emptySet()
+                        showDeleteConfirmDialog = false
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumsGridContent(
     albums: List<AlbumSummary>,
     columns: Int,
+    onCreateAlbumClick: () -> Unit,
     onSelectAlbum: (AlbumSummary) -> Unit,
+    onRenameAlbumClick: (AlbumSummary) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (albums.isEmpty()) {
-        Box(
-            modifier = modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            EmptyStateCard(
-                icon = AppIcons.PhotoLibrary,
-                title = stringResource(R.string.photos_empty_title),
-                body = stringResource(R.string.photos_empty_body),
-            )
-        }
-        return
-    }
-
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns.coerceIn(2, 4)),
         horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
@@ -310,6 +600,48 @@ private fun AlbumsGridContent(
         ),
         modifier = modifier.fillMaxWidth(),
     ) {
+        // First square tile: "+ New Album" button directly on the Albums content grid
+        item(key = "add_new_album_tile") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(DesignTokens.Radii.sm))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                    .border(
+                        width = 1.5.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(DesignTokens.Radii.sm),
+                    )
+                    .clickable(onClick = onCreateAlbumClick)
+                    .padding(DesignTokens.Spacing.sm),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs, Alignment.CenterVertically),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.album_new_tile_label),
+                        tint = DesignTokens.LightColors.pureWhite,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.album_new_tile_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
         items(albums, key = { it.id }) { album ->
             Box(
                 modifier = Modifier
@@ -317,7 +649,10 @@ private fun AlbumsGridContent(
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(DesignTokens.Radii.sm))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { onSelectAlbum(album) },
+                    .combinedClickable(
+                        onClick = { onSelectAlbum(album) },
+                        onLongClick = { onRenameAlbumClick(album) },
+                    ),
             ) {
                 if (album.coverUri.isNotBlank()) {
                     AsyncImage(
@@ -333,25 +668,273 @@ private fun AlbumsGridContent(
                                 Brush.verticalGradient(
                                     colors = listOf(
                                         Color.Transparent,
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
+                                        Color(0xAA161024),
                                     ),
                                 ),
                             ),
                     )
                 }
-                Text(
-                    text = album.name,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.42f))
+                        .clickable { onRenameAlbumClick(album) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Edit,
+                        contentDescription = stringResource(R.string.album_rename_cd),
+                        tint = DesignTokens.LightColors.pureWhite,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(DesignTokens.Spacing.s15),
-                )
+                        .padding(DesignTokens.Spacing.s10),
+                ) {
+                    Text(
+                        text = album.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (album.coverUri.isNotBlank()) {
+                            DesignTokens.LightColors.pureWhite
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.album_photo_count, album.photos.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (album.coverUri.isNotBlank()) {
+                            DesignTokens.LightColors.pureWhite.copy(alpha = 0.80f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun SelectionHeaderRow(
+    selectedCount: Int,
+    allSelected: Boolean,
+    onClearSelection: () -> Unit,
+    onToggleSelectAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable(onClick = onClearSelection),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = AppIcons.Close,
+                contentDescription = stringResource(R.string.action_close),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Text(
+            text = stringResource(R.string.photos_selected_count, selectedCount),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onToggleSelectAll) {
+            Text(text = stringResource(R.string.photos_select_all))
+        }
+    }
+}
+
+@Composable
+private fun OrganizerToolbarIcons(
+    hasActiveFilters: Boolean,
+    onOpenFilter: () -> Unit,
+    onOpenSort: () -> Unit,
+    onOpenView: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.clickable(onClick = onOpenFilter)) {
+            Image(
+                painter = painterResource(id = AppIcons.Drawables.Filter),
+                contentDescription = stringResource(R.string.photos_filter_cd),
+                modifier = Modifier.size(DesignTokens.IconSize.organizer),
+            )
+            if (hasActiveFilters) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondary),
+                )
+            }
+        }
+        Image(
+            painter = painterResource(id = AppIcons.Drawables.Sort),
+            contentDescription = stringResource(R.string.photos_sort_cd),
+            modifier = Modifier
+                .size(DesignTokens.IconSize.organizer)
+                .clickable(onClick = onOpenSort),
+        )
+        Image(
+            painter = painterResource(id = AppIcons.Drawables.ViewGrid),
+            contentDescription = stringResource(R.string.photos_grid_cd),
+            modifier = Modifier
+                .size(DesignTokens.IconSize.organizer)
+                .clickable(onClick = onOpenView),
+        )
+    }
+}
+
+@Composable
+private fun AlbumNameDialog(
+    title: String,
+    initialName: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var text by remember(initialName) { mutableStateOf(initialName) }
+    val dialogWhiteBg = if (isSystemInDarkTheme()) {
+        MaterialTheme.colorScheme.background
+    } else {
+        DesignTokens.LightColors.pureWhite
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = dialogWhiteBg,
+        title = { Text(text = title) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = { Text(text = stringResource(R.string.album_name_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = text.trim().isNotEmpty(),
+                onClick = { onConfirm(text.trim()) },
+            ) {
+                Text(text = confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun MoveToAlbumDialog(
+    selectedCount: Int,
+    albums: List<AlbumSummary>,
+    onDismiss: () -> Unit,
+    onCreateNewAlbum: () -> Unit,
+    onSelectAlbum: (AlbumSummary) -> Unit,
+) {
+    val dialogWhiteBg = if (isSystemInDarkTheme()) {
+        MaterialTheme.colorScheme.background
+    } else {
+        DesignTokens.LightColors.pureWhite
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = dialogWhiteBg,
+        title = { Text(text = stringResource(R.string.photos_move_picker_title, selectedCount)) },
+        text = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp),
+                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+            ) {
+                item(key = "create_new_album_option") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(DesignTokens.Radii.md))
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                            .clickable(onClick = onCreateNewAlbum)
+                            .padding(horizontal = DesignTokens.Spacing.md, vertical = DesignTokens.Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.photos_move_to_new_album),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                items(albums, key = { it.id }) { album ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(DesignTokens.Radii.md))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { onSelectAlbum(album) }
+                            .padding(horizontal = DesignTokens.Spacing.md, vertical = DesignTokens.Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = album.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = stringResource(R.string.album_photo_count, album.photos.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @Preview(showBackground = true, name = "Photos (37:585)")
