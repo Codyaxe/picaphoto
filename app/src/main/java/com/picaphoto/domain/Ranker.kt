@@ -75,12 +75,19 @@ class Ranker(
         }
 
         val queryVec = textEncoder.encode(parsedQuery.visualDescription)
-        val ranked = scoreCandidates(candidates, queryVec, limit)
+        val ranked = scoreCandidates(
+            candidates = candidates,
+            queryVector = queryVec,
+            limit = limit,
+            minScore = DEFAULT_MIN_VISUAL_SIMILARITY,
+        )
         perfMetrics.recordSearchNanos(System.nanoTime() - startNanos)
         ranked
     }
 
     companion object {
+        const val DEFAULT_MIN_VISUAL_SIMILARITY: Float = 0.20f
+
         /**
          * Pure in-memory scoring over a flat contiguous int8 matrix.
          * Separately testable and fast enough for <= 1s median on 10,000 photos.
@@ -90,6 +97,7 @@ class Ranker(
             queryVector: FloatArray,
             limit: Int = 100,
             dim: Int = EmbeddingCodec.IMAGE_EMBEDDING_DIM,
+            minScore: Float = -1f,
         ): List<PhotoResult> {
             val n = candidates.size
             if (n == 0) return emptyList()
@@ -124,10 +132,12 @@ class Ranker(
                     .thenByDescending { candidates[it].dateTaken },
             )
 
-            val outCount = minOf(limit, n)
-            val results = ArrayList<PhotoResult>(outCount)
-            for (i in 0 until outCount) {
+            val results = ArrayList<PhotoResult>(minOf(limit, n))
+            for (i in 0 until n) {
+                if (results.size >= limit) break
                 val idx = indices[i]
+                val score = scores[idx]
+                if (score < minScore) break
                 val row = candidates[idx]
                 results += PhotoResult(
                     id = row.id,
@@ -135,7 +145,7 @@ class Ranker(
                     dateTaken = row.dateTaken,
                     placeName = row.placeName,
                     city = row.city,
-                    score = scores[idx],
+                    score = score,
                 )
             }
             return results
