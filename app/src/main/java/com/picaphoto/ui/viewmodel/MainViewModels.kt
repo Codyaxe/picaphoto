@@ -3,6 +3,7 @@ package com.picaphoto.ui.viewmodel
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
@@ -27,6 +28,7 @@ import com.picaphoto.voice.CompanionReply
 import com.picaphoto.work.IndexingWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,9 +39,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 object PermissionChecker {
     fun readSnapshot(context: Context): PermissionSnapshot {
@@ -166,6 +171,7 @@ class SearchViewModel(
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
     private var voiceJob: Job? = null
+    private val voiceMutex = Mutex()
     private var searchJob: Job? = null
     private var voiceEnabled: Boolean = true
     private var warnedTtsMissing: Boolean = false
@@ -287,11 +293,24 @@ class SearchViewModel(
         _state.update {
             val next = when (it.resultGridColumns) {
                 4 -> 3
-                3 -> 5
+                3 -> 2
                 else -> 4
             }
             it.copy(resultGridColumns = next)
         }
+    }
+
+    fun setResultSort(sort: SearchResultSort) {
+        _state.update { it.copy(resultSort = sort) }
+    }
+
+    fun setResultOnlyWithPlace(enabled: Boolean) {
+        if (enabled && !_state.value.permissions.hasMediaLocation) return
+        _state.update { it.copy(resultOnlyWithPlace = enabled) }
+    }
+
+    fun setResultGridColumns(columns: Int) {
+        _state.update { it.copy(resultGridColumns = columns.coerceIn(2, 4)) }
     }
 
     fun onQueryChanged(newQuery: String) {
@@ -422,23 +441,27 @@ class SearchViewModel(
         }
         if (_state.value.isListening) return
 
-        voiceJob?.cancel()
         val listenReply = container.companionLogic.listening()
         applyCompanionReply(listenReply, speak = false)
         _state.update { it.copy(isListening = true) }
 
+        val previousJob = voiceJob
         voiceJob = viewModelScope.launch {
-            val engine = container.speechRecognizerEngine
-            val ready = engine.ensureReady()
-            if (!ready) {
-                container.audioRecorder.recordStream { _, _ -> }
-                return@launch
-            }
-            engine.resetSession()
-            container.audioRecorder.recordStream { bytes, len ->
-                val partial = engine.acceptAudio(bytes, len)
-                if (!partial.isNullOrBlank()) {
-                    _state.update { it.copy(voiceTranscript = partial, query = partial) }
+            container.audioRecorder.stop()
+            previousJob?.cancelAndJoin()
+            voiceMutex.withLock {
+                val engine = container.speechRecognizerEngine
+                val ready = engine.ensureReady()
+                if (!ready) {
+                    container.audioRecorder.recordStream { _, _ -> }
+                    return@withLock
+                }
+                engine.resetSession()
+                container.audioRecorder.recordStream { bytes, len ->
+                    val partial = engine.acceptAudio(bytes, len)
+                    if (!partial.isNullOrBlank()) {
+                        _state.update { it.copy(voiceTranscript = partial, query = partial) }
+                    }
                 }
             }
         }
@@ -448,12 +471,15 @@ class SearchViewModel(
         if (!_state.value.isListening) return
         val stopNanos = System.nanoTime()
         container.audioRecorder.stop()
-        voiceJob?.cancel()
+        val activeJob = voiceJob
         voiceJob = null
 
         viewModelScope.launch {
-            val transcript = withContext(Dispatchers.Default) {
-                container.speechRecognizerEngine.finishSession()
+            activeJob?.cancelAndJoin()
+            val transcript = voiceMutex.withLock {
+                withContext(Dispatchers.Default) {
+                    container.speechRecognizerEngine.finishSession()
+                }
             }
             container.perfMetrics.recordTranscriptDelayNanos(System.nanoTime() - stopNanos)
             _state.update { it.copy(isListening = false) }
@@ -480,9 +506,8 @@ class SearchViewModel(
     fun cancelPushToTalk() {
         if (!_state.value.isListening) return
         container.audioRecorder.stop()
-        voiceJob?.cancel()
+        val activeJob = voiceJob
         voiceJob = null
-        runCatching { container.speechRecognizerEngine.resetSession() }
         val greet = container.companionLogic.greet()
         _state.update {
             it.copy(
@@ -490,6 +515,12 @@ class SearchViewModel(
                 companionExpression = greet.expression,
                 companionBubble = greet.bubbleText,
             )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            activeJob?.cancelAndJoin()
+            voiceMutex.withLock {
+                runCatching { container.speechRecognizerEngine.resetSession() }
+            }
         }
     }
 
@@ -530,6 +561,29 @@ enum class PhotoCategoryFilter {
     VIDEOS,
 }
 
+enum class PhotoSortField {
+    DATE,
+    NAME,
+}
+
+enum class PhotoSortDirection {
+    DESCENDING,
+    ASCENDING,
+}
+
+enum class PhotoDateFilter {
+    ALL,
+    LAST_7_DAYS,
+    LAST_30_DAYS,
+    YEAR,
+}
+
+enum class OrganizerPanelMode {
+    SORT,
+    FILTER,
+    VIEW,
+}
+
 data class PhotoYearSection(
     val label: String,
     val photos: List<PhotoResult>,
@@ -544,66 +598,162 @@ data class AlbumSummary(
 
 data class PhotosUiState(
     val category: PhotoCategoryFilter = PhotoCategoryFilter.ALL,
+    val sortField: PhotoSortField = PhotoSortField.DATE,
+    val sortDirection: PhotoSortDirection = PhotoSortDirection.DESCENDING,
     val sortNewestFirst: Boolean = true,
     val onlyWithPlace: Boolean = false,
+    val selectedPlace: String? = null,
+    val availablePlaces: List<String> = emptyList(),
+    val dateFilter: PhotoDateFilter = PhotoDateFilter.ALL,
+    val selectedYear: Int? = null,
+    val availableYears: List<Int> = emptyList(),
+    val onlyWithNamedPeople: Boolean = false,
+    val selectedPersonName: String? = null,
+    val availablePeopleNames: List<String> = emptyList(),
     val gridColumns: Int = 4,
     val sections: List<PhotoYearSection> = emptyList(),
     val albums: List<AlbumSummary> = emptyList(),
     val selectedAlbumId: String? = null,
     val totalCount: Int = 0,
     val hasMediaLocation: Boolean = false,
+) {
+    val hasActiveFilters: Boolean
+        get() = onlyWithPlace ||
+            selectedPlace != null ||
+            dateFilter != PhotoDateFilter.ALL ||
+            onlyWithNamedPeople ||
+            selectedPersonName != null
+}
+
+private data class PhotosControlState(
+    val category: PhotoCategoryFilter = PhotoCategoryFilter.ALL,
+    val sortField: PhotoSortField = PhotoSortField.DATE,
+    val sortDirection: PhotoSortDirection = PhotoSortDirection.DESCENDING,
+    val onlyWithPlace: Boolean = false,
+    val selectedPlace: String? = null,
+    val dateFilter: PhotoDateFilter = PhotoDateFilter.ALL,
+    val selectedYear: Int? = null,
+    val onlyWithNamedPeople: Boolean = false,
+    val selectedPersonName: String? = null,
+    val gridColumns: Int = 4,
+    val selectedAlbumId: String? = null,
+    val hasLocation: Boolean = false,
 )
 
 class PhotosViewModel(
     private val container: AppContainer,
 ) : ViewModel() {
 
-    private val _category = MutableStateFlow(PhotoCategoryFilter.ALL)
-    private val _sortNewestFirst = MutableStateFlow(true)
-    private val _onlyWithPlace = MutableStateFlow(false)
-    private val _gridColumns = MutableStateFlow(4)
-    private val _selectedAlbumId = MutableStateFlow<String?>(null)
-    private val _hasLocation = MutableStateFlow(
-        PermissionChecker.readSnapshot(container.appContext).hasMediaLocation,
+    private val _controls = MutableStateFlow(
+        PhotosControlState(
+            hasLocation = PermissionChecker.readSnapshot(container.appContext).hasMediaLocation,
+        ),
     )
 
     val state: StateFlow<PhotosUiState> = combine(
         container.database.photoDao().observeAllPhotos(),
-        _category,
-        _sortNewestFirst,
-        _onlyWithPlace,
-        _gridColumns,
-    ) { entities, category, newestFirst, onlyWithPlace, columns ->
-        val hasLocation = _hasLocation.value
+        container.database.faceDao().observePhotoNamedPeople(),
+        _controls,
+    ) { entities, namedPeopleRows, controls ->
+        val hasLocation = controls.hasLocation
+        val zone = ZoneId.systemDefault()
+        val nowMillis = System.currentTimeMillis()
+        val unknownLabel = container.appContext.getString(R.string.photos_unknown_year)
+
+        val photoNamesMap = mutableMapOf<Long, MutableSet<String>>()
+        for (row in namedPeopleRows) {
+            photoNamesMap.getOrPut(row.photoId) { mutableSetOf() }.add(row.name.trim())
+        }
+
+        val availablePlaces = if (hasLocation) {
+            entities.mapNotNull { it.city?.trim()?.takeIf(String::isNotBlank) ?: it.placeName?.trim()?.takeIf(String::isNotBlank) }
+                .distinct()
+                .sorted()
+        } else {
+            emptyList()
+        }
+        val availableYears = entities.mapNotNull { photo ->
+            photo.dateTaken.takeIf { it > 0L }?.let { Instant.ofEpochMilli(it).atZone(zone).year }
+        }.distinct().sortedDescending()
+        val availablePeopleNames = namedPeopleRows.map { it.name.trim() }
+            .filter(String::isNotBlank)
+            .distinct()
+            .sorted()
+
         val filtered = entities.filter { photo ->
-            val matchesPlaceFilter = !onlyWithPlace || (hasLocation && !photo.city.isNullOrBlank())
-            val matchesCategory = when (category) {
-                PhotoCategoryFilter.PLACES -> hasLocation && (!photo.city.isNullOrBlank() || !photo.placeName.isNullOrBlank())
+            val photoPlace = photo.city?.trim()?.takeIf(String::isNotBlank) ?: photo.placeName?.trim()?.takeIf(String::isNotBlank)
+            val matchesPlaceFilter = when {
+                controls.selectedPlace != null -> hasLocation && photoPlace.equals(controls.selectedPlace, ignoreCase = true)
+                controls.onlyWithPlace -> hasLocation && photoPlace != null
+                else -> true
+            }
+
+            val matchesDateFilter = when (controls.dateFilter) {
+                PhotoDateFilter.ALL -> true
+                PhotoDateFilter.LAST_7_DAYS -> photo.dateTaken >= nowMillis - TimeUnit.DAYS.toMillis(7)
+                PhotoDateFilter.LAST_30_DAYS -> photo.dateTaken >= nowMillis - TimeUnit.DAYS.toMillis(30)
+                PhotoDateFilter.YEAR -> controls.selectedYear == null || (photo.dateTaken > 0L && Instant.ofEpochMilli(photo.dateTaken).atZone(zone).year == controls.selectedYear)
+            }
+
+            val namesInPhoto = photoNamesMap[photo.id].orEmpty()
+            val matchesPeopleFilter = when {
+                controls.selectedPersonName != null -> namesInPhoto.any { it.equals(controls.selectedPersonName, ignoreCase = true) }
+                controls.onlyWithNamedPeople -> namesInPhoto.isNotEmpty()
+                else -> true
+            }
+
+            val matchesCategory = when (controls.category) {
+                PhotoCategoryFilter.PLACES -> hasLocation && photoPlace != null
                 PhotoCategoryFilter.GIFS -> photo.uri.endsWith(".gif", ignoreCase = true)
                 else -> true
             }
-            matchesPlaceFilter && matchesCategory
+
+            matchesPlaceFilter && matchesDateFilter && matchesPeopleFilter && matchesCategory
         }
 
-        val sorted = if (newestFirst) {
-            filtered.sortedByDescending { it.dateTaken }
-        } else {
-            filtered.sortedBy { it.dateTaken }
+        val sortNameKey: (com.picaphoto.data.PhotoEntity) -> String = { photo ->
+            (photo.city?.trim()?.takeIf(String::isNotBlank)
+                ?: photo.placeName?.trim()?.takeIf(String::isNotBlank)
+                ?: Uri.decode(photo.uri).substringAfterLast('/').substringBeforeLast('.'))
+                .lowercase()
         }
 
-        val zone = ZoneId.systemDefault()
-        val unknownLabel = container.appContext.getString(R.string.photos_unknown_year)
-        val grouped = sorted.groupBy { photo ->
-            if (photo.dateTaken > 0L) {
-                Instant.ofEpochMilli(photo.dateTaken).atZone(zone).year.toString()
-            } else {
-                unknownLabel
+        val sorted = when (controls.sortField) {
+            PhotoSortField.DATE -> {
+                if (controls.sortDirection == PhotoSortDirection.DESCENDING) {
+                    filtered.sortedByDescending { it.dateTaken }
+                } else {
+                    filtered.sortedBy { it.dateTaken }
+                }
+            }
+            PhotoSortField.NAME -> {
+                if (controls.sortDirection == PhotoSortDirection.ASCENDING) {
+                    filtered.sortedWith(compareBy(sortNameKey).thenByDescending { it.dateTaken })
+                } else {
+                    filtered.sortedWith(compareByDescending(sortNameKey).thenByDescending { it.dateTaken })
+                }
             }
         }
 
-        val sections = grouped.map { (yearLabel, list) ->
+        val grouped = sorted.groupBy { photo ->
+            when (controls.sortField) {
+                PhotoSortField.DATE -> {
+                    if (photo.dateTaken > 0L) {
+                        Instant.ofEpochMilli(photo.dateTaken).atZone(zone).year.toString()
+                    } else {
+                        unknownLabel
+                    }
+                }
+                PhotoSortField.NAME -> {
+                    val ch = sortNameKey(photo).firstOrNull()?.uppercaseChar()
+                    if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
+                }
+            }
+        }
+
+        val sections = grouped.map { (sectionLabel, list) ->
             PhotoYearSection(
-                label = yearLabel,
+                label = sectionLabel,
                 photos = list.map {
                     PhotoResult(
                         id = it.id,
@@ -624,7 +774,7 @@ class PhotosViewModel(
                 else -> unknownLabel
             }
         }
-        val albums = albumBuckets.map { (name, list) ->
+        val mappedAlbums = albumBuckets.map { (name, list) ->
             val mapped = list.map {
                 PhotoResult(
                     id = it.id,
@@ -642,19 +792,40 @@ class PhotosViewModel(
                 photos = mapped,
             )
         }
+        val sortedAlbums = when (controls.sortField) {
+            PhotoSortField.DATE -> if (controls.sortDirection == PhotoSortDirection.DESCENDING) {
+                mappedAlbums.sortedByDescending { it.photos.maxOfOrNull(PhotoResult::dateTaken) ?: 0L }
+            } else {
+                mappedAlbums.sortedBy { it.photos.minOfOrNull(PhotoResult::dateTaken) ?: 0L }
+            }
+            PhotoSortField.NAME -> if (controls.sortDirection == PhotoSortDirection.ASCENDING) {
+                mappedAlbums.sortedBy { it.name.lowercase() }
+            } else {
+                mappedAlbums.sortedByDescending { it.name.lowercase() }
+            }
+        }
 
         PhotosUiState(
-            category = category,
-            sortNewestFirst = newestFirst,
-            onlyWithPlace = onlyWithPlace,
-            gridColumns = columns,
+            category = controls.category,
+            sortField = controls.sortField,
+            sortDirection = controls.sortDirection,
+            sortNewestFirst = controls.sortField == PhotoSortField.DATE && controls.sortDirection == PhotoSortDirection.DESCENDING,
+            onlyWithPlace = controls.onlyWithPlace,
+            selectedPlace = controls.selectedPlace,
+            availablePlaces = availablePlaces,
+            dateFilter = controls.dateFilter,
+            selectedYear = controls.selectedYear,
+            availableYears = availableYears,
+            onlyWithNamedPeople = controls.onlyWithNamedPeople,
+            selectedPersonName = controls.selectedPersonName,
+            availablePeopleNames = availablePeopleNames,
+            gridColumns = controls.gridColumns,
             sections = sections,
-            albums = albums,
+            albums = sortedAlbums,
+            selectedAlbumId = controls.selectedAlbumId,
             totalCount = sorted.size,
             hasMediaLocation = hasLocation,
         )
-    }.combine(_selectedAlbumId) { ui, albumId ->
-        ui.copy(selectedAlbumId = albumId)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
@@ -662,34 +833,104 @@ class PhotosViewModel(
     )
 
     fun refreshPermissions() {
-        _hasLocation.value = PermissionChecker.readSnapshot(container.appContext).hasMediaLocation
+        val granted = PermissionChecker.readSnapshot(container.appContext).hasMediaLocation
+        _controls.update { it.copy(hasLocation = granted) }
     }
 
     fun setCategory(category: PhotoCategoryFilter) {
-        _category.value = category
-        _selectedAlbumId.value = null
+        _controls.update { it.copy(category = category, selectedAlbumId = null) }
     }
 
     fun selectAlbum(albumId: String?) {
-        _selectedAlbumId.value = albumId
+        _controls.update { it.copy(selectedAlbumId = albumId) }
+    }
+
+    fun setSortField(field: PhotoSortField) {
+        _controls.update { current ->
+            val defaultDir = if (field == PhotoSortField.NAME) {
+                PhotoSortDirection.ASCENDING
+            } else {
+                PhotoSortDirection.DESCENDING
+            }
+            current.copy(sortField = field, sortDirection = defaultDir)
+        }
+    }
+
+    fun setSortDirection(direction: PhotoSortDirection) {
+        _controls.update { it.copy(sortDirection = direction) }
+    }
+
+    fun setOnlyWithPlace(enabled: Boolean) {
+        if (enabled && !_controls.value.hasLocation) return
+        _controls.update { it.copy(onlyWithPlace = enabled, selectedPlace = null) }
+    }
+
+    fun setSelectedPlace(place: String?) {
+        if (place != null && !_controls.value.hasLocation) return
+        _controls.update { it.copy(selectedPlace = place, onlyWithPlace = false) }
+    }
+
+    fun setDateFilter(filter: PhotoDateFilter, year: Int? = null) {
+        _controls.update {
+            it.copy(
+                dateFilter = filter,
+                selectedYear = if (filter == PhotoDateFilter.YEAR) year else null,
+            )
+        }
+    }
+
+    fun setOnlyWithNamedPeople(enabled: Boolean) {
+        _controls.update { it.copy(onlyWithNamedPeople = enabled, selectedPersonName = null) }
+    }
+
+    fun setSelectedPersonName(name: String?) {
+        _controls.update { it.copy(selectedPersonName = name, onlyWithNamedPeople = false) }
+    }
+
+    fun clearAllFilters() {
+        _controls.update {
+            it.copy(
+                onlyWithPlace = false,
+                selectedPlace = null,
+                dateFilter = PhotoDateFilter.ALL,
+                selectedYear = null,
+                onlyWithNamedPeople = false,
+                selectedPersonName = null,
+            )
+        }
+    }
+
+    fun setGridColumns(columns: Int) {
+        _controls.update { it.copy(gridColumns = columns.coerceIn(2, 4)) }
     }
 
     fun toggleSortOrder() {
-        _sortNewestFirst.update { !it }
+        _controls.update {
+            val nextDir = if (it.sortDirection == PhotoSortDirection.DESCENDING) {
+                PhotoSortDirection.ASCENDING
+            } else {
+                PhotoSortDirection.DESCENDING
+            }
+            it.copy(sortDirection = nextDir)
+        }
     }
 
     fun togglePlaceFilter() {
-        if (!_hasLocation.value) return
-        _onlyWithPlace.update { !it }
+        if (!_controls.value.hasLocation) return
+        _controls.update {
+            val enableHasPlace = !it.onlyWithPlace || it.selectedPlace != null
+            it.copy(onlyWithPlace = enableHasPlace, selectedPlace = null)
+        }
     }
 
     fun cycleGridColumns() {
-        _gridColumns.update { cols ->
-            when (cols) {
+        _controls.update {
+            val next = when (it.gridColumns) {
                 4 -> 3
-                3 -> 5
+                3 -> 2
                 else -> 4
             }
+            it.copy(gridColumns = next)
         }
     }
 }

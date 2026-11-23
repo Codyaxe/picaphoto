@@ -30,10 +30,15 @@ class VoskSpeechRecognizerEngine(
     override val isFallback: Boolean = false
 
     private val initMutex = Mutex()
+    private val recognizerLock = Any()
     private var model: Model? = null
     private var recognizer: Recognizer? = null
 
+    @Volatile
+    private var closed = false
+
     override suspend fun ensureReady(): Boolean = initMutex.withLock {
+        if (closed) return@withLock false
         if (model != null && recognizer != null) return@withLock true
         withContext(Dispatchers.IO) {
             try {
@@ -44,8 +49,16 @@ class VoskSpeechRecognizerEngine(
                 ) ?: return@withContext false
 
                 val loadedModel = Model(dir.absolutePath)
-                model = loadedModel
-                recognizer = Recognizer(loadedModel, AudioRecorder.SAMPLE_RATE_HZ.toFloat())
+                val loadedRecognizer = Recognizer(loadedModel, AudioRecorder.SAMPLE_RATE_HZ.toFloat())
+                synchronized(recognizerLock) {
+                    if (closed) {
+                        loadedRecognizer.close()
+                        loadedModel.close()
+                        return@withContext false
+                    }
+                    model = loadedModel
+                    recognizer = loadedRecognizer
+                }
                 true
             } catch (_: Throwable) {
                 false
@@ -54,37 +67,51 @@ class VoskSpeechRecognizerEngine(
     }
 
     override fun resetSession() {
-        runCatching { recognizer?.reset() }
+        synchronized(recognizerLock) {
+            if (closed) return
+            runCatching { recognizer?.reset() }
+        }
     }
 
     override fun acceptAudio(pcm16Le: ByteArray, length: Int): String? {
-        val rec = recognizer ?: return null
-        return try {
-            val complete = rec.acceptWaveForm(pcm16Le, length)
-            val json = if (complete) rec.result else rec.partialResult
-            extractJsonField(json, if (complete) "text" else "partial")
-        } catch (_: Throwable) {
-            null
+        val evenLength = length and 0x7FFFFFFE
+        if (evenLength <= 0) return null
+        return synchronized(recognizerLock) {
+            if (closed) return@synchronized null
+            val rec = recognizer ?: return@synchronized null
+            try {
+                val complete = rec.acceptWaveForm(pcm16Le, evenLength)
+                val json = if (complete) rec.result else rec.partialResult
+                extractJsonField(json, if (complete) "text" else "partial")
+            } catch (_: Throwable) {
+                null
+            }
         }
     }
 
     override fun finishSession(): String {
-        val rec = recognizer ?: return ""
-        return try {
-            val json = rec.finalResult
-            extractJsonField(json, "text").orEmpty().trim()
-        } catch (_: Throwable) {
-            ""
-        } finally {
-            runCatching { rec.reset() }
+        return synchronized(recognizerLock) {
+            if (closed) return@synchronized ""
+            val rec = recognizer ?: return@synchronized ""
+            try {
+                val json = rec.finalResult
+                extractJsonField(json, "text").orEmpty().trim()
+            } catch (_: Throwable) {
+                ""
+            } finally {
+                runCatching { rec.reset() }
+            }
         }
     }
 
     override fun close() {
-        runCatching { recognizer?.close() }
-        runCatching { model?.close() }
-        recognizer = null
-        model = null
+        synchronized(recognizerLock) {
+            closed = true
+            runCatching { recognizer?.close() }
+            runCatching { model?.close() }
+            recognizer = null
+            model = null
+        }
     }
 
     companion object {

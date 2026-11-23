@@ -2,6 +2,8 @@ package com.picaphoto.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -10,17 +12,27 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +41,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -36,11 +49,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,6 +106,10 @@ import com.picaphoto.domain.PhotoResult
 import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
+import com.picaphoto.ui.viewmodel.OrganizerPanelMode
+import com.picaphoto.ui.viewmodel.PhotoDateFilter
+import com.picaphoto.ui.viewmodel.PhotoSortDirection
+import com.picaphoto.ui.viewmodel.PhotoSortField
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -1134,6 +1153,507 @@ fun PicaPillActionButton(
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Shared animated modal overlay for Sort (Date newer/older, Name A-Z, Descending/Ascending),
+ * Filter (Place, Date, Named People), and View Mode (2 / 3 / 4 columns), with an explicit X button.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PicaPhotoOrganizerOverlay(
+    activeMode: OrganizerPanelMode?,
+    onModeChange: (OrganizerPanelMode) -> Unit,
+    onDismiss: () -> Unit,
+    sortField: PhotoSortField,
+    onSortFieldChange: (PhotoSortField) -> Unit,
+    sortDirection: PhotoSortDirection,
+    onSortDirectionChange: (PhotoSortDirection) -> Unit,
+    hasMediaLocation: Boolean,
+    onlyWithPlace: Boolean,
+    onToggleOnlyWithPlace: () -> Unit,
+    selectedPlace: String?,
+    availablePlaces: List<String>,
+    onSelectPlace: (String?) -> Unit,
+    dateFilter: PhotoDateFilter,
+    selectedYear: Int?,
+    availableYears: List<Int>,
+    onSelectDateFilter: (PhotoDateFilter, Int?) -> Unit,
+    onlyWithNamedPeople: Boolean,
+    selectedPersonName: String?,
+    availablePeopleNames: List<String>,
+    onToggleOnlyWithNamedPeople: () -> Unit,
+    onSelectPersonName: (String?) -> Unit,
+    hasActiveFilters: Boolean,
+    onClearFilters: () -> Unit,
+    gridColumns: Int,
+    onSelectGridColumns: (Int) -> Unit,
+    showNameSortOption: Boolean = true,
+    showAdvancedFilters: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val visible = activeMode != null
+    var lastMode by remember { mutableStateOf(OrganizerPanelMode.SORT) }
+    if (activeMode != null) {
+        lastMode = activeMode
+    }
+
+    BackHandler(enabled = visible) {
+        onDismiss()
+    }
+
+    val panelBg = if (isSystemInDarkTheme()) {
+        MaterialTheme.colorScheme.background
+    } else {
+        DesignTokens.LightColors.pureWhite
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(220, easing = DesignTokens.Motion.standardEasing)),
+            exit = fadeOut(tween(180, easing = DesignTokens.Motion.standardEasing)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(DesignTokens.LightColors.pureBlack.copy(alpha = 0.42f))
+                    .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically(
+                initialOffsetY = { it / 6 },
+                animationSpec = tween(260, easing = DesignTokens.Motion.standardEasing),
+            ) + scaleIn(
+                initialScale = 0.94f,
+                animationSpec = tween(260, easing = DesignTokens.Motion.standardEasing),
+            ) + fadeIn(tween(220)),
+            exit = slideOutVertically(
+                targetOffsetY = { it / 8 },
+                animationSpec = tween(200, easing = DesignTokens.Motion.standardEasing),
+            ) + scaleOut(
+                targetScale = 0.94f,
+                animationSpec = tween(200, easing = DesignTokens.Motion.standardEasing),
+            ) + fadeOut(tween(180)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = DesignTokens.Spacing.lg, vertical = DesignTokens.Spacing.lg),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(DesignTokens.Radii.sheet),
+                color = panelBg,
+                shadowElevation = DesignTokens.Elevation.high,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp)
+                    .pointerInput(Unit) { detectTapGestures { } },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(DesignTokens.Spacing.s20),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg),
+                ) {
+                    // Header: Segmented Sort / Filter / View pill switcher + X close button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(DesignTokens.Radii.cta))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            val tabs = listOf(
+                                OrganizerPanelMode.SORT to stringResource(R.string.organizer_tab_sort),
+                                OrganizerPanelMode.FILTER to stringResource(R.string.organizer_tab_filter),
+                                OrganizerPanelMode.VIEW to stringResource(R.string.organizer_tab_view),
+                            )
+                            for ((mode, label) in tabs) {
+                                val selected = lastMode == mode
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(DesignTokens.Radii.cta))
+                                        .then(
+                                            if (selected) {
+                                                Modifier.background(PicaphotoTheme.extendedColors.buttonBrush)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .clickable { onModeChange(mode) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) {
+                                            DesignTokens.LightColors.pureWhite
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable(onClick = onDismiss),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Close,
+                                contentDescription = stringResource(R.string.action_close),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(DesignTokens.IconSize.sm),
+                            )
+                        }
+                    }
+
+                    AnimatedContent(
+                        targetState = lastMode,
+                        transitionSpec = {
+                            fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+                        },
+                        label = "organizer_tab_content",
+                    ) { mode ->
+                        when (mode) {
+                            OrganizerPanelMode.SORT -> {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+                                ) {
+                                    if (showNameSortOption) {
+                                        Text(
+                                            text = stringResource(R.string.organizer_sort_by),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                        ) {
+                                            OrganizerOptionChip(
+                                                label = stringResource(R.string.organizer_sort_date),
+                                                selected = sortField == PhotoSortField.DATE,
+                                                onClick = { onSortFieldChange(PhotoSortField.DATE) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            OrganizerOptionChip(
+                                                label = stringResource(R.string.organizer_sort_name),
+                                                selected = sortField == PhotoSortField.NAME,
+                                                onClick = { onSortFieldChange(PhotoSortField.NAME) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        text = stringResource(R.string.organizer_sort_order),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                    ) {
+                                        val descLabel = if (sortField == PhotoSortField.DATE) {
+                                            stringResource(R.string.photos_sort_newest)
+                                        } else {
+                                            stringResource(R.string.organizer_order_descending)
+                                        }
+                                        val ascLabel = if (sortField == PhotoSortField.DATE) {
+                                            stringResource(R.string.photos_sort_oldest)
+                                        } else {
+                                            stringResource(R.string.organizer_order_ascending)
+                                        }
+                                        OrganizerOptionChip(
+                                            label = descLabel,
+                                            selected = sortDirection == PhotoSortDirection.DESCENDING,
+                                            onClick = { onSortDirectionChange(PhotoSortDirection.DESCENDING) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        OrganizerOptionChip(
+                                            label = ascLabel,
+                                            selected = sortDirection == PhotoSortDirection.ASCENDING,
+                                            onClick = { onSortDirectionChange(PhotoSortDirection.ASCENDING) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+
+                            OrganizerPanelMode.FILTER -> {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.organizer_filter_place),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                    if (!hasMediaLocation) {
+                                        StatusBanner(
+                                            icon = AppIcons.LocationOff,
+                                            text = stringResource(R.string.search_location_disabled_banner),
+                                        )
+                                    } else {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                                            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                                        ) {
+                                            OrganizerOptionChip(
+                                                label = stringResource(R.string.organizer_filter_any),
+                                                selected = !onlyWithPlace && selectedPlace == null,
+                                                onClick = { onSelectPlace(null) },
+                                            )
+                                            OrganizerOptionChip(
+                                                label = stringResource(R.string.organizer_filter_has_place),
+                                                selected = onlyWithPlace && selectedPlace == null,
+                                                onClick = onToggleOnlyWithPlace,
+                                            )
+                                            if (showAdvancedFilters) {
+                                                for (place in availablePlaces.take(12)) {
+                                                    OrganizerOptionChip(
+                                                        label = place,
+                                                        selected = selectedPlace.equals(place, ignoreCase = true),
+                                                        onClick = { onSelectPlace(place) },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (showAdvancedFilters) {
+                                        Text(
+                                            text = stringResource(R.string.organizer_filter_date),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                                            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                                        ) {
+                                            OrganizerOptionChip(
+                                                label = stringResource(R.string.organizer_filter_any),
+                                                selected = dateFilter == PhotoDateFilter.ALL,
+                                                onClick = { onSelectDateFilter(PhotoDateFilter.ALL, null) },
+                                            )
+                                            OrganizerOptionChip(
+                                                label = stringResource(R.string.organizer_filter_last_7_days),
+                                                selected = dateFilter == PhotoDateFilter.LAST_7_DAYS,
+                                                onClick = { onSelectDateFilter(PhotoDateFilter.LAST_7_DAYS, null) },
+                                            )
+                                            OrganizerOptionChip(
+                                                label = stringResource(R.string.organizer_filter_last_30_days),
+                                                selected = dateFilter == PhotoDateFilter.LAST_30_DAYS,
+                                                onClick = { onSelectDateFilter(PhotoDateFilter.LAST_30_DAYS, null) },
+                                            )
+                                            for (yr in availableYears.take(8)) {
+                                                OrganizerOptionChip(
+                                                    label = yr.toString(),
+                                                    selected = dateFilter == PhotoDateFilter.YEAR && selectedYear == yr,
+                                                    onClick = { onSelectDateFilter(PhotoDateFilter.YEAR, yr) },
+                                                )
+                                            }
+                                        }
+
+                                        Text(
+                                            text = stringResource(R.string.organizer_filter_people),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                        if (availablePeopleNames.isEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.organizer_filter_no_named_people),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        } else {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                                                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                                            ) {
+                                                OrganizerOptionChip(
+                                                    label = stringResource(R.string.organizer_filter_any),
+                                                    selected = !onlyWithNamedPeople && selectedPersonName == null,
+                                                    onClick = { onSelectPersonName(null) },
+                                                )
+                                                OrganizerOptionChip(
+                                                    label = stringResource(R.string.organizer_filter_any_named_person),
+                                                    selected = onlyWithNamedPeople && selectedPersonName == null,
+                                                    onClick = onToggleOnlyWithNamedPeople,
+                                                )
+                                                for (person in availablePeopleNames.take(16)) {
+                                                    OrganizerOptionChip(
+                                                        label = person,
+                                                        selected = selectedPersonName.equals(person, ignoreCase = true),
+                                                        onClick = { onSelectPersonName(person) },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (hasActiveFilters) {
+                                        PicaPillActionButton(
+                                            text = stringResource(R.string.organizer_filter_clear_all),
+                                            isPrimary = false,
+                                            onClick = onClearFilters,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+                            }
+
+                            OrganizerPanelMode.VIEW -> {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.organizer_view_columns_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                    ) {
+                                        for (cols in listOf(2, 3, 4)) {
+                                            OrganizerGridModeCard(
+                                                columns = cols,
+                                                selected = gridColumns == cols,
+                                                onClick = { onSelectGridColumns(cols) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrganizerOptionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bgModifier = if (selected) {
+        Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+    } else {
+        Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+    }
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+
+    Box(
+        modifier = modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(DesignTokens.Radii.md))
+            .then(bgModifier)
+            .border(
+                width = 1.5.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(DesignTokens.Radii.md),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = DesignTokens.Spacing.md),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun OrganizerGridModeCard(
+    columns: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cellColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(DesignTokens.Radii.md))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+            )
+            .border(
+                width = 1.5.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                shape = RoundedCornerShape(DesignTokens.Radii.md),
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = DesignTokens.Spacing.md, horizontal = DesignTokens.Spacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+    ) {
+        // Mini column grid icon (2x2, 3x3, or 4x4)
+        Column(
+            modifier = Modifier.size(34.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            repeat(columns) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    repeat(columns) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(cellColor),
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            text = stringResource(R.string.organizer_view_cols_format, columns),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
         )
     }
 }

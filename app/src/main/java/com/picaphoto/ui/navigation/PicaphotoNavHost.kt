@@ -363,6 +363,9 @@ fun PicaphotoApp(
                     onCycleResultSort = searchViewModel::cycleResultSort,
                     onToggleResultPlaceFilter = searchViewModel::toggleResultPlaceFilter,
                     onCycleResultGridColumns = searchViewModel::cycleResultGridColumns,
+                    onSetResultSort = searchViewModel::setResultSort,
+                    onSetResultOnlyWithPlace = searchViewModel::setResultOnlyWithPlace,
+                    onSetResultGridColumns = searchViewModel::setResultGridColumns,
                     onStartPushToTalk = searchViewModel::startPushToTalk,
                     onStopPushToTalk = searchViewModel::stopPushToTalk,
                     onCancelPushToTalk = searchViewModel::cancelPushToTalk,
@@ -420,6 +423,16 @@ fun PicaphotoApp(
                     onTogglePlaceFilter = photosViewModel::togglePlaceFilter,
                     onToggleSortOrder = photosViewModel::toggleSortOrder,
                     onCycleGridColumns = photosViewModel::cycleGridColumns,
+                    onSetSortField = photosViewModel::setSortField,
+                    onSetSortDirection = photosViewModel::setSortDirection,
+                    onSelectPlace = photosViewModel::setSelectedPlace,
+                    onSelectDateFilter = photosViewModel::setDateFilter,
+                    onToggleOnlyWithNamedPeople = {
+                        photosViewModel.setOnlyWithNamedPeople(!photosState.onlyWithNamedPeople)
+                    },
+                    onSelectPersonName = photosViewModel::setSelectedPersonName,
+                    onClearAllFilters = photosViewModel::clearAllFilters,
+                    onSetGridColumns = photosViewModel::setGridColumns,
                     onSelectAlbum = photosViewModel::selectAlbum,
                     onPhotoClick = { photoId ->
                         navController.navigate(Routes.viewer(photoId))

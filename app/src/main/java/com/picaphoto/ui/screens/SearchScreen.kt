@@ -90,6 +90,7 @@ import com.picaphoto.ui.companion.CompanionSkin
 import com.picaphoto.ui.companion.MockupCompanionSkin
 import com.picaphoto.ui.components.PicaChatAvatar
 import com.picaphoto.ui.components.PicaCherryBackdrop
+import com.picaphoto.ui.components.PicaPhotoOrganizerOverlay
 import com.picaphoto.ui.components.PicaSearchInputRow
 import com.picaphoto.ui.components.PicaSpeechBubble
 import com.picaphoto.ui.components.PicaTopHeaderBar
@@ -100,7 +101,11 @@ import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
 import com.picaphoto.ui.viewmodel.ChatMessage
+import com.picaphoto.ui.viewmodel.OrganizerPanelMode
 import com.picaphoto.ui.viewmodel.PhotoCategoryFilter
+import com.picaphoto.ui.viewmodel.PhotoDateFilter
+import com.picaphoto.ui.viewmodel.PhotoSortDirection
+import com.picaphoto.ui.viewmodel.PhotoSortField
 import com.picaphoto.ui.viewmodel.SearchResultSort
 import com.picaphoto.ui.viewmodel.SearchUiState
 import kotlinx.coroutines.delay
@@ -125,6 +130,9 @@ fun SearchScreen(
     onCycleResultSort: () -> Unit,
     onToggleResultPlaceFilter: () -> Unit,
     onCycleResultGridColumns: () -> Unit,
+    onSetResultSort: (SearchResultSort) -> Unit = {},
+    onSetResultOnlyWithPlace: (Boolean) -> Unit = {},
+    onSetResultGridColumns: (Int) -> Unit = {},
     onStartPushToTalk: () -> Unit,
     onStopPushToTalk: () -> Unit,
     onCancelPushToTalk: () -> Unit = {},
@@ -222,8 +230,9 @@ fun SearchScreen(
                     onBack = onCloseSeeAllResults,
                     onSettingsClick = onOpenSettings,
                     onToggleFilter = onToggleResultPlaceFilter,
-                    onCycleSort = onCycleResultSort,
-                    onCycleGrid = onCycleResultGridColumns,
+                    onSetOnlyWithPlace = onSetResultOnlyWithPlace,
+                    onSetSort = onSetResultSort,
+                    onSetGrid = onSetResultGridColumns,
                     onPhotoClick = onPhotoClick,
                 )
             } else {
@@ -1223,10 +1232,18 @@ private fun SeeAllSearchResultContent(
     onBack: () -> Unit,
     onSettingsClick: () -> Unit,
     onToggleFilter: () -> Unit,
-    onCycleSort: () -> Unit,
-    onCycleGrid: () -> Unit,
+    onSetOnlyWithPlace: (Boolean) -> Unit,
+    onSetSort: (SearchResultSort) -> Unit,
+    onSetGrid: (Int) -> Unit,
     onPhotoClick: (Long) -> Unit,
 ) {
+    var activeOrganizerMode by remember { mutableStateOf<OrganizerPanelMode?>(null) }
+
+    val sortDirection = when (state.resultSort) {
+        SearchResultSort.OLDEST -> PhotoSortDirection.ASCENDING
+        else -> PhotoSortDirection.DESCENDING
+    }
+
     val displayed = remember(state.results, state.resultSort, state.resultOnlyWithPlace) {
         val filtered = if (state.resultOnlyWithPlace && state.permissions.hasMediaLocation) {
             state.results.filter { !it.city.isNullOrBlank() || !it.placeName.isNullOrBlank() }
@@ -1240,93 +1257,143 @@ private fun SeeAllSearchResultContent(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        PicaTopHeaderBar(
-            showAiSearchPill = false,
-            onAiSearchPillClick = {},
-            onSettingsClick = onSettingsClick,
-        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            PicaTopHeaderBar(
+                showAiSearchPill = false,
+                onAiSearchPillClick = {},
+                onSettingsClick = onSettingsClick,
+            )
 
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            shape = RoundedCornerShape(
-                topStart = DesignTokens.Radii.sheet,
-                topEnd = DesignTokens.Radii.sheet,
-            ),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            Column(
+            Surface(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = DesignTokens.Spacing.s15)
-                    .padding(horizontal = DesignTokens.Spacing.s15),
-                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    .fillMaxWidth()
+                    .weight(1f),
+                shape = RoundedCornerShape(
+                    topStart = DesignTokens.Radii.sheet,
+                    topEnd = DesignTokens.Radii.sheet,
+                ),
+                color = MaterialTheme.colorScheme.background,
             ) {
-                Row(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
-                ) {
-                    Text(
-                        text = stringResource(R.string.photos_search_result_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Image(
-                        painter = painterResource(id = AppIcons.Drawables.Filter),
-                        contentDescription = stringResource(R.string.photos_filter_cd),
-                        modifier = Modifier
-                            .size(DesignTokens.IconSize.organizer)
-                            .clickable(onClick = onToggleFilter),
-                    )
-                    Image(
-                        painter = painterResource(id = AppIcons.Drawables.Sort),
-                        contentDescription = stringResource(R.string.photos_sort_cd),
-                        modifier = Modifier
-                            .size(DesignTokens.IconSize.organizer)
-                            .clickable(onClick = onCycleSort),
-                    )
-                    Image(
-                        painter = painterResource(id = AppIcons.Drawables.ViewGrid),
-                        contentDescription = stringResource(R.string.photos_grid_cd),
-                        modifier = Modifier
-                            .size(DesignTokens.IconSize.organizer)
-                            .clickable(onClick = onCycleGrid),
-                    )
-                    Image(
-                        painter = painterResource(id = AppIcons.Drawables.BackArrow),
-                        contentDescription = stringResource(R.string.action_back),
-                        modifier = Modifier
-                            .size(width = 18.dp, height = 16.dp)
-                            .clickable(onClick = onBack),
-                    )
-                }
-
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(state.resultGridColumns),
-                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                        .fillMaxSize()
+                        .padding(top = DesignTokens.Spacing.s15)
+                        .padding(horizontal = DesignTokens.Spacing.s15),
                     verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                    contentPadding = PaddingValues(
-                        start = DesignTokens.Spacing.s15,
-                        end = DesignTokens.Spacing.s15,
-                        bottom = DesignTokens.Spacing.lg,
-                    ),
-                    modifier = Modifier.weight(1f),
                 ) {
-                    items(displayed, key = { it.id }) { photo ->
-                        SquarePhotoTile(
-                            photo = photo,
-                            onClick = { onPhotoClick(photo.id) },
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.photos_search_result_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.weight(1f),
                         )
+                        Box(modifier = Modifier.clickable { activeOrganizerMode = OrganizerPanelMode.FILTER }) {
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.Filter),
+                                contentDescription = stringResource(R.string.photos_filter_cd),
+                                modifier = Modifier.size(DesignTokens.IconSize.organizer),
+                            )
+                            if (state.resultOnlyWithPlace) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.secondary),
+                                )
+                            }
+                        }
+                        Image(
+                            painter = painterResource(id = AppIcons.Drawables.Sort),
+                            contentDescription = stringResource(R.string.photos_sort_cd),
+                            modifier = Modifier
+                                .size(DesignTokens.IconSize.organizer)
+                                .clickable { activeOrganizerMode = OrganizerPanelMode.SORT },
+                        )
+                        Image(
+                            painter = painterResource(id = AppIcons.Drawables.ViewGrid),
+                            contentDescription = stringResource(R.string.photos_grid_cd),
+                            modifier = Modifier
+                                .size(DesignTokens.IconSize.organizer)
+                                .clickable { activeOrganizerMode = OrganizerPanelMode.VIEW },
+                        )
+                        Image(
+                            painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                            contentDescription = stringResource(R.string.action_back),
+                            modifier = Modifier
+                                .size(width = 18.dp, height = 16.dp)
+                                .clickable(onClick = onBack),
+                        )
+                    }
+
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(state.resultGridColumns.coerceIn(2, 4)),
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                        contentPadding = PaddingValues(
+                            start = DesignTokens.Spacing.s15,
+                            end = DesignTokens.Spacing.s15,
+                            bottom = DesignTokens.Spacing.lg,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        items(displayed, key = { it.id }) { photo ->
+                            SquarePhotoTile(
+                                photo = photo,
+                                onClick = { onPhotoClick(photo.id) },
+                            )
+                        }
                     }
                 }
             }
         }
+
+        PicaPhotoOrganizerOverlay(
+            activeMode = activeOrganizerMode,
+            onModeChange = { activeOrganizerMode = it },
+            onDismiss = { activeOrganizerMode = null },
+            sortField = PhotoSortField.DATE,
+            onSortFieldChange = {},
+            sortDirection = sortDirection,
+            onSortDirectionChange = { dir ->
+                onSetSort(
+                    if (dir == PhotoSortDirection.ASCENDING) {
+                        SearchResultSort.OLDEST
+                    } else {
+                        SearchResultSort.NEWEST
+                    },
+                )
+            },
+            showNameSortOption = false,
+            showAdvancedFilters = false,
+            hasMediaLocation = state.permissions.hasMediaLocation,
+            onlyWithPlace = state.resultOnlyWithPlace,
+            onToggleOnlyWithPlace = { onSetOnlyWithPlace(true) },
+            selectedPlace = null,
+            availablePlaces = emptyList(),
+            onSelectPlace = { onSetOnlyWithPlace(false) },
+            dateFilter = PhotoDateFilter.ALL,
+            selectedYear = null,
+            availableYears = emptyList(),
+            onSelectDateFilter = { _, _ -> },
+            onlyWithNamedPeople = false,
+            selectedPersonName = null,
+            availablePeopleNames = emptyList(),
+            onToggleOnlyWithNamedPeople = {},
+            onSelectPersonName = {},
+            hasActiveFilters = state.resultOnlyWithPlace,
+            onClearFilters = { onSetOnlyWithPlace(false) },
+            gridColumns = state.resultGridColumns,
+            onSelectGridColumns = onSetGrid,
+        )
     }
 }
 

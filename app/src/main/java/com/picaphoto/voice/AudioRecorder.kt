@@ -65,8 +65,11 @@ class AudioRecorder {
             while (recording && currentCoroutineContext().isActive) {
                 val read = recorder.read(buffer, 0, buffer.size)
                 if (read > 0) {
-                    _amplitude.value = computeNormalizedRms(buffer, read)
-                    onPcmChunk(buffer, read)
+                    val evenRead = read and 0x7FFFFFFE
+                    if (evenRead > 0) {
+                        _amplitude.value = computeNormalizedRms(buffer, evenRead)
+                        onPcmChunk(buffer, evenRead)
+                    }
                 }
             }
             true

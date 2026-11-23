@@ -89,6 +89,11 @@ interface PhotoDao {
     suspend fun deleteAll()
 }
 
+data class PhotoPersonRow(
+    val photoId: Long,
+    val name: String,
+)
+
 @Dao
 interface FaceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -105,6 +110,16 @@ interface FaceDao {
 
     @Query("SELECT name FROM face_group WHERE name IS NOT NULL AND TRIM(name) != ''")
     suspend fun getAllNamedPeople(): List<String>
+
+    @Query(
+        """
+        SELECT DISTINCT f.photoId AS photoId, fg.name AS name
+        FROM face f
+        INNER JOIN face_group fg ON f.groupId = fg.id
+        WHERE fg.name IS NOT NULL AND TRIM(fg.name) != ''
+        """,
+    )
+    fun observePhotoNamedPeople(): Flow<List<PhotoPersonRow>>
 
     @Query("SELECT id FROM face_group WHERE LOWER(name) IN (:lowerNames)")
     suspend fun findGroupIdsByNames(lowerNames: List<String>): List<Long>
