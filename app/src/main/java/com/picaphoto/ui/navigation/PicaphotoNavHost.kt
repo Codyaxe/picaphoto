@@ -271,26 +271,7 @@ fun PicaphotoApp(
                 route = Routes.SEARCH,
                 enterTransition = { EnterTransition.None },
                 exitTransition = { ExitTransition.None },
-                popEnterTransition = {
-                    if (searchUiState.isChatMode && searchUiState.chatEntryFromAiPill) {
-                        scaleIn(
-                            initialScale = 0.84f,
-                            transformOrigin = TransformOrigin(0.5f, 0.05f),
-                            animationSpec = tween(
-                                durationMillis = DesignTokens.Motion.drawerSlideMs,
-                                easing = DesignTokens.Motion.standardEasing,
-                            ),
-                        ) + slideInVertically(
-                            initialOffsetY = { -it / 6 },
-                            animationSpec = tween(
-                                durationMillis = DesignTokens.Motion.drawerSlideMs,
-                                easing = DesignTokens.Motion.standardEasing,
-                            ),
-                        ) + fadeIn(tween(DesignTokens.Motion.normalMs))
-                    } else {
-                        EnterTransition.None
-                    }
-                },
+                popEnterTransition = { EnterTransition.None },
                 popExitTransition = { ExitTransition.None },
             ) {
                 SearchScreen(
@@ -345,29 +326,9 @@ fun PicaphotoApp(
             composable(
                 route = Routes.PHOTOS,
                 enterTransition = { EnterTransition.None },
-                exitTransition = {
-                    if (searchUiState.isChatMode && searchUiState.chatEntryFromAiPill) {
-                        scaleOut(
-                            targetScale = 0.94f,
-                            transformOrigin = TransformOrigin(0.5f, 0.05f),
-                            animationSpec = tween(DesignTokens.Motion.normalMs),
-                        ) + fadeOut(tween(DesignTokens.Motion.normalMs))
-                    } else {
-                        ExitTransition.None
-                    }
-                },
+                exitTransition = { ExitTransition.None },
                 popEnterTransition = { EnterTransition.None },
-                popExitTransition = {
-                    if (searchUiState.isChatMode && searchUiState.chatEntryFromAiPill) {
-                        scaleOut(
-                            targetScale = 0.94f,
-                            transformOrigin = TransformOrigin(0.5f, 0.05f),
-                            animationSpec = tween(DesignTokens.Motion.normalMs),
-                        ) + fadeOut(tween(DesignTokens.Motion.normalMs))
-                    } else {
-                        ExitTransition.None
-                    }
-                },
+                popExitTransition = { ExitTransition.None },
             ) {
                 val photosState by photosViewModel.state.collectAsStateWithLifecycle()
                 PhotosScreen(
@@ -426,29 +387,9 @@ fun PicaphotoApp(
             composable(
                 route = Routes.PEOPLE,
                 enterTransition = { EnterTransition.None },
-                exitTransition = {
-                    if (searchUiState.isChatMode && searchUiState.chatEntryFromAiPill) {
-                        scaleOut(
-                            targetScale = 0.94f,
-                            transformOrigin = TransformOrigin(0.5f, 0.05f),
-                            animationSpec = tween(DesignTokens.Motion.normalMs),
-                        ) + fadeOut(tween(DesignTokens.Motion.normalMs))
-                    } else {
-                        ExitTransition.None
-                    }
-                },
+                exitTransition = { ExitTransition.None },
                 popEnterTransition = { EnterTransition.None },
-                popExitTransition = {
-                    if (searchUiState.isChatMode && searchUiState.chatEntryFromAiPill) {
-                        scaleOut(
-                            targetScale = 0.94f,
-                            transformOrigin = TransformOrigin(0.5f, 0.05f),
-                            animationSpec = tween(DesignTokens.Motion.normalMs),
-                        ) + fadeOut(tween(DesignTokens.Motion.normalMs))
-                    } else {
-                        ExitTransition.None
-                    }
-                },
+                popExitTransition = { ExitTransition.None },
             ) {
                 val uiState by peopleViewModel.state.collectAsStateWithLifecycle()
                 PeopleScreen(

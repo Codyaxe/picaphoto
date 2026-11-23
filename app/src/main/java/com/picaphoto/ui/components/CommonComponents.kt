@@ -178,11 +178,15 @@ fun PicaCategoryDrawerSheet(
     }
     val scope = rememberCoroutineScope()
     val animatedAiBrush = rememberAnimatedAiBrush()
+    val launchChatProgress = remember(drawerKey) { Animatable(0f) }
+    val isLaunchingChat = remember(drawerKey) { mutableStateOf(false) }
     val initialCloseToken = remember(drawerKey) { closeRequestToken }
     val isClosingState = remember { mutableStateOf(false) }
 
     LaunchedEffect(drawerKey) {
         isClosingState.value = false
+        isLaunchingChat.value = false
+        launchChatProgress.snapTo(0f)
         if (shouldAnimateEnter) {
             hasPlayedOpen = true
             drawerProgress.snapTo(0f)
@@ -199,7 +203,7 @@ fun PicaCategoryDrawerSheet(
     }
 
     val closeWithAnimation: () -> Unit = {
-        if (!isClosingState.value) {
+        if (!isClosingState.value && !isLaunchingChat.value) {
             isClosingState.value = true
             scope.launch {
                 drawerProgress.animateTo(
@@ -210,6 +214,22 @@ fun PicaCategoryDrawerSheet(
                     ),
                 )
                 onCloseDrawer()
+            }
+        }
+    }
+
+    val launchToAiChat: () -> Unit = {
+        if (!isClosingState.value && !isLaunchingChat.value) {
+            isLaunchingChat.value = true
+            scope.launch {
+                launchChatProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = 320,
+                        easing = DesignTokens.Motion.standardEasing,
+                    ),
+                )
+                onAiSearchPillClick()
             }
         }
     }
@@ -315,20 +335,39 @@ fun PicaCategoryDrawerSheet(
             }
 
             if (showMorphingAiPill) {
-                // Morphing overlay: Home AI search box smoothly travels & shrinks into the top-bar AI pill
+                val chatMorph = launchChatProgress.value
+                val whiteFadeAlpha = ((chatMorph - 0.10f) / 0.90f).coerceIn(0f, 1f)
+                if (whiteFadeAlpha > 0.005f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(DesignTokens.LightColors.pureWhite.copy(alpha = whiteFadeAlpha)),
+                    )
+                }
+
+                // Morphing overlay: travels from Home search box -> top-bar AI pill -> chat search field while fading to white
+                val chatTargetY = (maxHeight - 164.dp).coerceAtLeast(pillTop + 120.dp)
+                val finalX = lerp(morphX, homeSearchLeft, chatMorph)
+                val finalY = lerp(morphY, chatTargetY, chatMorph)
+                val finalWidth = lerp(morphWidth, homeSearchWidth, chatMorph)
+                val finalHeight = lerp(morphHeight, DesignTokens.ComponentSize.searchBoxHeight, chatMorph)
+                val gradAlpha = ((progress * 1.1f) * (1f - chatMorph * 1.15f)).coerceIn(0f, 1f)
+                val pillContentAlpha = (((progress - 0.30f) / 0.70f) * (1f - chatMorph * 1.8f)).coerceIn(0f, 1f)
+
                 Box(
                     modifier = Modifier
                         .statusBarsPadding()
-                        .offset(x = morphX, y = morphY)
-                        .size(width = morphWidth, height = morphHeight)
+                        .offset(x = finalX, y = finalY)
+                        .size(width = finalWidth, height = finalHeight)
                         .clip(RoundedCornerShape(DesignTokens.Radii.searchBox))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .background(brush = animatedAiBrush, alpha = (progress * 1.1f).coerceIn(0f, 1f))
-                        .clickable(onClick = onAiSearchPillClick),
+                        .background(
+                            if (chatMorph > 0.01f) DesignTokens.LightColors.pureWhite else MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                        .background(brush = animatedAiBrush, alpha = gradAlpha)
+                        .clickable(enabled = !isLaunchingChat.value, onClick = launchToAiChat),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    val searchAlpha = (1f - progress * 2.1f).coerceIn(0f, 1f)
-                    val pillAlpha = ((progress - 0.30f) / 0.70f).coerceIn(0f, 1f)
+                    val searchAlpha = ((1f - progress * 2.1f) * (1f - chatMorph)).coerceIn(0f, 1f)
 
                     if (searchAlpha > 0.01f) {
                         Row(
@@ -359,12 +398,12 @@ fun PicaCategoryDrawerSheet(
                         }
                     }
 
-                    if (pillAlpha > 0.01f) {
+                    if (pillContentAlpha > 0.01f) {
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = DesignTokens.Spacing.md)
-                                .graphicsLayer { alpha = pillAlpha },
+                                .graphicsLayer { alpha = pillContentAlpha },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.CenterHorizontally),
                         ) {
