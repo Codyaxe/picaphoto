@@ -1,5 +1,11 @@
 package com.picaphoto.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.view.TextureView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -14,7 +20,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,13 +30,17 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.GridOff
 import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,38 +56,84 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import coil3.compose.AsyncImage
 import com.picaphoto.R
+import com.picaphoto.camera.CameraController
 import com.picaphoto.domain.PhotoResult
 import com.picaphoto.ui.components.PicaBottomNavBar
 import com.picaphoto.ui.components.PicaNavTab
+import com.picaphoto.ui.components.PicaPillActionButton
 import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
 import kotlinx.coroutines.launch
 
 /**
- * Refined dark photography studio view implementing Camera (44:1890) with interactive
- * aspect ratio toggle, rule-of-thirds grid reticle, shutter flash feedback, and balanced dock.
+ * In-app dark photography studio view implementing Camera (44:1890) with live Camera2
+ * viewfinder preview, front/back switch, aspect ratio toggle, grid overlay, and still JPEG capture.
  */
 @Composable
 fun CameraScreen(
     lastPhoto: PhotoResult?,
-    onCaptureClick: () -> Unit,
+    onPhotoCaptured: (Uri?) -> Unit,
     onLastPhotoClick: (Long) -> Unit,
     onBack: () -> Unit,
     onSettingsClick: () -> Unit,
     onSelectPhotos: () -> Unit,
     onSelectHome: () -> Unit,
     showEmbeddedBottomBar: Boolean = false,
+    enableLiveCamera: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    var useFrontCamera by remember { mutableStateOf(false) }
     var showGrid by remember { mutableStateOf(true) }
-    // Cycles: 0 -> 4:3, 1 -> 1:1, 2 -> 3:4 / 9:16 tall
+    var lastCapturedPreviewUri by remember { mutableStateOf<Uri?>(null) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasCameraPermission = granted
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        hasCameraPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    LaunchedEffect(enableLiveCamera) {
+        if (enableLiveCamera && !hasCameraPermission) {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    val cameraController = remember(enableLiveCamera) {
+        if (enableLiveCamera) CameraController(context) else null
+    }
+    DisposableEffect(cameraController) {
+        onDispose {
+            cameraController?.release()
+        }
+    }
+
+    // Cycles: 0 -> 4:3, 1 -> 1:1, 2 -> 3:4 tall
     var aspectIndex by remember { mutableIntStateOf(2) }
     val targetRatio = when (aspectIndex) {
         0 -> 4f / 3f
@@ -107,12 +162,23 @@ fun CameraScreen(
     )
 
     val triggerCapture: () -> Unit = {
-        scope.launch {
-            flashAnim.snapTo(0.75f)
-            flashAnim.animateTo(0f, tween(durationMillis = 220))
+        if (!hasCameraPermission) {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        } else {
+            scope.launch {
+                flashAnim.snapTo(0.8f)
+                flashAnim.animateTo(0f, tween(durationMillis = 220))
+            }
+            cameraController?.captureStillPhoto { savedUri ->
+                if (savedUri != null) {
+                    lastCapturedPreviewUri = savedUri
+                }
+                onPhotoCaptured(savedUri)
+            }
         }
-        onCaptureClick()
     }
+
+    val recentPreviewModel: Any? = lastCapturedPreviewUri ?: lastPhoto?.uri?.takeIf { it.isNotBlank() }
 
     Column(
         modifier = modifier
@@ -186,7 +252,7 @@ fun CameraScreen(
             }
         }
 
-        // Framed Viewfinder Stage
+        // Live Viewfinder Stage
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -205,21 +271,53 @@ fun CameraScreen(
                         color = DesignTokens.LightColors.strokeLight.copy(alpha = 0.30f),
                         shape = RoundedCornerShape(DesignTokens.Radii.viewerPhoto),
                     ),
+                contentAlignment = Alignment.Center,
             ) {
-                if (lastPhoto != null && lastPhoto.uri.isNotBlank()) {
-                    AsyncImage(
-                        model = lastPhoto.uri,
-                        contentDescription = stringResource(R.string.camera_last_photo_cd),
-                        contentScale = ContentScale.Crop,
+                if (enableLiveCamera && hasCameraPermission && cameraController != null) {
+                    AndroidView(
+                        factory = { ctx ->
+                            TextureView(ctx).also { tv ->
+                                cameraController.attachAndStart(tv, useFrontCamera)
+                            }
+                        },
+                        update = { tv ->
+                            cameraController.switchCamera(useFrontCamera)
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
-                } else {
+                } else if (!enableLiveCamera) {
                     Image(
                         painter = painterResource(id = AppIcons.Drawables.SampleLakeDusk),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(DesignTokens.Spacing.xl),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md, Alignment.CenterVertically),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoCamera,
+                            contentDescription = null,
+                            tint = DesignTokens.DarkColors.primary,
+                            modifier = Modifier.size(48.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.camera_permission_prompt),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DesignTokens.LightColors.pureWhite,
+                            textAlign = TextAlign.Center,
+                        )
+                        PicaPillActionButton(
+                            text = stringResource(R.string.camera_allow_button),
+                            useGradient = false,
+                            onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                        )
+                    }
                 }
 
                 // Subtle studio vignette scrim for crisp HUD contrast
@@ -229,9 +327,9 @@ fun CameraScreen(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color(0x660E0A17),
+                                    Color(0x550E0A17),
                                     Color.Transparent,
-                                    Color(0x880E0A17),
+                                    Color(0x770E0A17),
                                 ),
                             ),
                         ),
@@ -254,21 +352,17 @@ fun CameraScreen(
                     val arm = 20.dp.toPx()
                     val cornerStroke = 2.dp.toPx()
                     val cornerColor = Color.White.copy(alpha = 0.65f)
-                    // Top-left
                     drawLine(cornerColor, Offset(pad, pad), Offset(pad + arm, pad), cornerStroke, StrokeCap.Round)
                     drawLine(cornerColor, Offset(pad, pad), Offset(pad, pad + arm), cornerStroke, StrokeCap.Round)
-                    // Top-right
                     drawLine(cornerColor, Offset(w - pad, pad), Offset(w - pad - arm, pad), cornerStroke, StrokeCap.Round)
                     drawLine(cornerColor, Offset(w - pad, pad), Offset(w - pad, pad + arm), cornerStroke, StrokeCap.Round)
-                    // Bottom-left
                     drawLine(cornerColor, Offset(pad, h - pad), Offset(pad + arm, h - pad), cornerStroke, StrokeCap.Round)
                     drawLine(cornerColor, Offset(pad, h - pad), Offset(pad, h - pad - arm), cornerStroke, StrokeCap.Round)
-                    // Bottom-right
                     drawLine(cornerColor, Offset(w - pad, h - pad), Offset(w - pad - arm, h - pad), cornerStroke, StrokeCap.Round)
                     drawLine(cornerColor, Offset(w - pad, h - pad), Offset(w - pad, h - pad - arm), cornerStroke, StrokeCap.Round)
                 }
 
-                // Bottom HUD pill bar inside viewfinder
+                // Bottom HUD pill bar inside viewfinder: Aspect Ratio + Flip Camera + Grid Toggle
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -296,38 +390,50 @@ fun CameraScreen(
                         )
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(DesignTokens.Radii.cta))
-                            .background(Color(0x88161024))
-                            .padding(horizontal = DesignTokens.Spacing.md, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.camera_ready_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DesignTokens.LightColors.pureWhite.copy(alpha = 0.90f),
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(if (showGrid) MaterialTheme.colorScheme.primary.copy(alpha = 0.78f) else Color(0x99161024))
-                            .border(
-                                width = 1.dp,
-                                color = DesignTokens.LightColors.strokeLight.copy(alpha = 0.3f),
-                                shape = CircleShape,
+                    Row(horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color(0x99161024))
+                                .border(
+                                    width = 1.dp,
+                                    color = DesignTokens.LightColors.strokeLight.copy(alpha = 0.3f),
+                                    shape = CircleShape,
+                                )
+                                .clickable { useFrontCamera = !useFrontCamera },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Cameraswitch,
+                                contentDescription = stringResource(R.string.camera_flip_cd),
+                                tint = DesignTokens.LightColors.pureWhite,
+                                modifier = Modifier.size(18.dp),
                             )
-                            .clickable { showGrid = !showGrid },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (showGrid) Icons.Rounded.GridOn else Icons.Rounded.GridOff,
-                            contentDescription = stringResource(R.string.camera_grid_cd),
-                            tint = DesignTokens.LightColors.pureWhite,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (showGrid) MaterialTheme.colorScheme.primary.copy(alpha = 0.78f) else Color(0x99161024),
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = DesignTokens.LightColors.strokeLight.copy(alpha = 0.3f),
+                                    shape = CircleShape,
+                                )
+                                .clickable { showGrid = !showGrid },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (showGrid) Icons.Rounded.GridOn else Icons.Rounded.GridOff,
+                                contentDescription = stringResource(R.string.camera_grid_cd),
+                                tint = DesignTokens.LightColors.pureWhite,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
 
@@ -369,9 +475,9 @@ fun CameraScreen(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (lastPhoto != null && lastPhoto.uri.isNotBlank()) {
+                    if (recentPreviewModel != null) {
                         AsyncImage(
-                            model = lastPhoto.uri,
+                            model = recentPreviewModel,
                             contentDescription = stringResource(R.string.camera_last_photo_cd),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -467,13 +573,15 @@ private fun CameraPreview() {
     PicaphotoTheme(darkTheme = false) {
         CameraScreen(
             lastPhoto = null,
-            onCaptureClick = {},
+            onPhotoCaptured = {},
             onLastPhotoClick = {},
             onBack = {},
             onSettingsClick = {},
             onSelectPhotos = {},
             onSelectHome = {},
             showEmbeddedBottomBar = true,
+            enableLiveCamera = false,
         )
     }
 }
+

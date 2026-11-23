@@ -81,6 +81,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
@@ -688,6 +689,7 @@ fun PicaSpeechBubble(
         Image(
             painter = painterResource(id = AppIcons.Drawables.BubbleTail),
             contentDescription = null,
+            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.background),
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = (-10).dp, y = (-12).dp)

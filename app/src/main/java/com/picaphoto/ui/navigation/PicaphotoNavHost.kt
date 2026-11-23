@@ -3,7 +3,6 @@ package com.picaphoto.ui.navigation
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -235,23 +234,6 @@ fun PicaphotoApp(
         }
     }
 
-    fun launchSystemCamera() {
-        val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
-        val launched = runCatching {
-            if (intent.resolveActivity(context.packageManager) != null) {
-                context.startActivity(intent)
-                true
-            } else {
-                false
-            }
-        }.getOrDefault(false)
-        if (!launched) {
-            scope.launch {
-                snackbarHostState.showSnackbar(context.getString(R.string.camera_unavailable_notice))
-            }
-        }
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -454,7 +436,20 @@ fun PicaphotoApp(
             composable(Routes.CAMERA) {
                 CameraScreen(
                     lastPhoto = searchUiState.recentPhotos.firstOrNull(),
-                    onCaptureClick = { launchSystemCamera() },
+                    onPhotoCaptured = { savedUri ->
+                        if (savedUri != null) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(context.getString(R.string.camera_captured_notice))
+                            }
+                            if (permissionSnapshot.canReadPhotos) {
+                                container.indexingScheduler.triggerImmediateScan(
+                                    chargingOnly = false,
+                                    ignorePause = false,
+                                    replaceExisting = false,
+                                )
+                            }
+                        }
+                    },
                     onLastPhotoClick = { photoId ->
                         navController.navigate(Routes.viewer(photoId))
                     },

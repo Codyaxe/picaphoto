@@ -526,8 +526,6 @@ private fun HomeAndChatUnifiedContent(
     val picaHeight = lerp(211.dp, 260.dp, chatProgress)
     val picaOffsetX = lerp((-18).dp, (-24).dp, chatProgress)
     val picaTop = lerp(13.dp, 26.dp, chatProgress)
-    val bubbleWidth = lerp(196.dp, 176.dp, chatProgress)
-    val bubbleTopPad = lerp(8.dp, 24.dp, chatProgress)
     val stageScale = (1f - expandProgress * 0.14f).coerceIn(0.84f, 1f)
     val stageAlpha = (1f - expandProgress * 1.45f).coerceIn(0f, 1f)
 
@@ -556,7 +554,7 @@ private fun HomeAndChatUnifiedContent(
             // Layer 1 (behind sheet): keeps fixed companion stage height so expanding/collapsing
             // glides the sheet smoothly over Pica without compressing or clipping her corner sprite,
             // and extends slightly behind the sheet's top curve so there is zero torso gap in Chat Mode.
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(companionBaseHeight + 48.dp)
@@ -582,20 +580,35 @@ private fun HomeAndChatUnifiedContent(
                         }
                         .size(width = picaWidth, height = picaHeight),
                 )
-                PicaSpeechBubble(
-                    text = state.companionBubble,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = bubbleTopPad)
-                        .graphicsLayer {
-                            translationY = bubbleRevealShiftPx
-                            scaleX = bubbleRevealScale
-                            scaleY = bubbleRevealScale
-                            alpha = bubbleRevealAlpha
-                            transformOrigin = TransformOrigin(0.20f, 0.90f)
-                        }
-                        .width(bubbleWidth),
+
+                // Lock bubble tail relative to Pica's fingertips across all phone widths and message lengths
+                val bubbleLeft = picaOffsetX + picaWidth * 0.77f
+                val bubbleWidth = minOf(
+                    lerp(204.dp, 192.dp, chatProgress),
+                    (maxWidth - bubbleLeft).coerceAtLeast(136.dp),
                 )
+                val fingerAnchorHeight = (picaTop + picaHeight * 0.68f).coerceAtLeast(96.dp)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = bubbleLeft)
+                        .width(bubbleWidth)
+                        .height(fingerAnchorHeight),
+                ) {
+                    PicaSpeechBubble(
+                        text = state.companionBubble,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                translationY = bubbleRevealShiftPx
+                                scaleX = bubbleRevealScale
+                                scaleY = bubbleRevealScale
+                                alpha = bubbleRevealAlpha
+                                transformOrigin = TransformOrigin(0.10f, 0.90f)
+                            },
+                    )
+                }
             }
 
             // Layer 2: Overlapping rounded sheet with centered chevron & animated Search -> Chat reveal

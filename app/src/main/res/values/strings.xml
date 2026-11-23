@@ -138,9 +138,13 @@
     <string name="organizer_view_cols_format">%1$d Columns</string>
     <string name="camera_aspect_cd">Change aspect ratio</string>
     <string name="camera_grid_cd">Toggle grid lines</string>
+    <string name="camera_flip_cd">Switch front or back camera</string>
     <string name="camera_ready_hint">Ready • Tap shutter to shoot</string>
+    <string name="camera_permission_prompt">Allow Camera access to show live viewfinder and shoot photos in-app.</string>
+    <string name="camera_allow_button">Allow Camera</string>
     <string name="camera_recent_label">Recent</string>
     <string name="camera_photos_label">Photos</string>
+    <string name="camera_permission_denied_notice">Camera permission is required to take a photo.</string>
     <string name="camera_unavailable_notice">No camera app found on this device.</string>
     <string name="utility_vault_notice">Local Vault coming soon — your photos remain private on-device.</string>
     <string name="utility_recycle_notice">System Recycle Bin is managed by your device gallery.</string>
