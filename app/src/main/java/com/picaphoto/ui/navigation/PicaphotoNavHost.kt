@@ -74,6 +74,7 @@ import com.picaphoto.ui.screens.IndexingScreen
 import com.picaphoto.ui.screens.OnboardingScreen
 import com.picaphoto.ui.screens.PeopleScreen
 import com.picaphoto.ui.screens.PermissionsDrawerScreen
+import com.picaphoto.ui.screens.PersonDetailScreen
 import com.picaphoto.ui.screens.PersonalSettingsScreen
 import com.picaphoto.ui.screens.PhotoViewerScreen
 import com.picaphoto.ui.screens.PhotosScreen
@@ -99,11 +100,13 @@ object Routes {
     const val CAMERA = "camera"
     const val INDEXING = "indexing"
     const val PEOPLE = "people"
+    const val PERSON_DETAIL = "person/{groupId}"
     const val SETTINGS = "settings"
     const val PERSONAL_SETTINGS = "personal_settings"
     const val PERMISSIONS = "permissions"
     const val VIEWER = "viewer/{photoId}"
 
+    fun personDetail(groupId: Long): String = "person/$groupId"
     fun viewer(photoId: Long): String = "viewer/$photoId"
 }
 
@@ -506,10 +509,9 @@ fun PicaphotoApp(
                 val uiState by peopleViewModel.state.collectAsStateWithLifecycle()
                 PeopleScreen(
                     state = uiState,
-                    onOpenGroup = peopleViewModel::openPersonGroup,
-                    onCloseGroup = peopleViewModel::closePersonGroup,
-                    onPhotoClick = { photoId, scopedIds ->
-                        openPhotoViewer(photoId, scopedPhotoIds = scopedIds)
+                    onOpenGroup = { groupId ->
+                        peopleViewModel.openPersonGroup(groupId)
+                        navController.navigate(Routes.personDetail(groupId))
                     },
                     onRenameGroup = peopleViewModel::renameGroup,
                     onMergeGroups = peopleViewModel::mergeGroups,
@@ -533,6 +535,39 @@ fun PicaphotoApp(
                     closeRequestToken = drawerCloseRequestToken,
                     fadeInFromWhiteOnOpen = returningFromAiChatToDrawer,
                     onConsumedWhiteEntry = { returningFromAiChatToDrawer = false },
+                )
+            }
+
+            composable(
+                route = Routes.PERSON_DETAIL,
+                arguments = listOf(navArgument("groupId") { type = NavType.LongType }),
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
+            ) { entry ->
+                val groupId = entry.arguments?.getLong("groupId") ?: -1L
+                val uiState by peopleViewModel.state.collectAsStateWithLifecycle()
+                LaunchedEffect(groupId) {
+                    if (groupId >= 0L) {
+                        peopleViewModel.openPersonGroup(groupId)
+                    }
+                }
+                PersonDetailScreen(
+                    state = uiState,
+                    groupId = groupId,
+                    onRenameGroup = peopleViewModel::renameGroup,
+                    onMergeGroups = peopleViewModel::mergeGroups,
+                    onOpenSplit = peopleViewModel::openSplitDialog,
+                    onDismissSplit = peopleViewModel::dismissSplitDialog,
+                    onSplitFaceOut = peopleViewModel::splitFaceOut,
+                    onPhotoClick = { photoId, scopedIds ->
+                        openPhotoViewer(photoId, scopedPhotoIds = scopedIds)
+                    },
+                    onBack = {
+                        peopleViewModel.closePersonGroup()
+                        navController.popBackStack()
+                    },
                 )
             }
 

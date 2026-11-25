@@ -493,6 +493,11 @@ fun PersonalSettingsScreen(
     } else {
         DesignTokens.LightColors.pureWhite
     }
+    val backIconRes = if (PicaphotoTheme.isDarkTheme) {
+        AppIcons.Drawables.BackWhite
+    } else {
+        AppIcons.Drawables.BackArrow
+    }
 
     var nameInput by remember(state.settings.userDisplayName) {
         mutableStateOf(state.settings.userDisplayName)
@@ -513,7 +518,7 @@ fun PersonalSettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg),
         ) {
             Image(
-                painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                painter = painterResource(id = backIconRes),
                 contentDescription = stringResource(R.string.action_back),
                 modifier = Modifier
                     .size(width = 22.dp, height = 22.dp)

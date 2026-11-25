@@ -76,8 +76,13 @@ fun IndexingScreen(
             horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg),
         ) {
             if (onBack != null) {
+                val backIconRes = if (PicaphotoTheme.isDarkTheme) {
+                    AppIcons.Drawables.BackWhite
+                } else {
+                    AppIcons.Drawables.BackArrow
+                }
                 Image(
-                    painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                    painter = painterResource(id = backIconRes),
                     contentDescription = stringResource(R.string.action_back),
                     modifier = Modifier
                         .size(width = 22.dp, height = 22.dp)
