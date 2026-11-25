@@ -2,11 +2,48 @@
 
 **Picaphoto** is a 100% offline, AI-assisted Android photo search app with an original anime-style voice companion. All indexing, semantic retrieval, reverse geocoding, face grouping, speech recognition, and voice synthesis run on-device — even in airplane mode.
 
+## Features
+
+### 1. Offline AI Companion & Conversational Search
+- **Home Companion**: Pica greets you by your custom display name (when set) with a responsive pointing speech bubble (`Hello! I'm Pica, your offline AI Companion`), animated blink/mouth expressions, and recent photo previews.
+- **Pica AI Chat Mode**: Expandable and swipeable conversational search drawer that adapts cleanly to the on-screen keyboard (`imePadding` + auto-scroll), supports typing with an inline **Send** button (`ImeAction.Send`), and presents photo result bubbles with a **See All** expansion drawer.
+- **Natural Query Parsing & Semantic Search**: Combines offline **MobileCLIP** (`image_encoder_int8.tflite` + `text_encoder_int8.tflite`) vector similarity with on-device date-range parsing (`yesterday`, months, years), place/city matching, and named person filtering.
+- **Offline Push-to-Talk Voice Search**: Powered by bundled **Vosk** (`vosk-model-small-en-us`) streamed strictly in RAM; accumulates multi-segment transcripts, supports **Auto-Send** after a brief pause or manual **Send** / **Cancel** buttons, and pairs with companion audio/TTS voice replies.
+- **See All Results Overlay**: Full-screen swipe-down drawer with **Sort**, **Filter** (with-place toggle), and **View** (2/3/4 column grid) organizer controls.
+
+### 2. Gallery, Albums, Places, GIFs & Videos
+- **Unified Organizer (`Sort / Filter / View`)**: Swipeable bottom organizer sheet supporting sorting by Date or Name (Ascending/Descending), filtering by Place, Date range / Year, or Named People, and switching between 2-, 3-, and 4-column grids.
+- **DCIM Folder-Based Albums & Custom Albums**: Automatically groups photos by their DCIM subfolder / MediaStore bucket (`Camera`, `Screenshots`, etc.) while supporting creating, renaming, deleting local index entries, and multi-select moving of photos into custom albums stored in Room.
+- **Media Categories**:
+  - **All Photos & Dates**: Grouped cleanly by year or alphabetical section.
+  - **Places**: Reverse-geocodes photo GPS EXIF coordinates offline against the bundled GeoNames `cities.bin` gazetteer (`ACCESS_MEDIA_LOCATION`).
+  - **GIFs**: Detects animated GIFs (`image/gif`), tags grid tiles with a `GIF` badge, shows a dedicated empty state when none are present, and plays animated GIFs in the viewer.
+  - **Videos**: Queries `MediaStore.Video.Media` (`READ_MEDIA_VIDEO`), renders cached video frame thumbnails with duration badges, shows a dedicated empty state / permission prompt when needed, and plays videos in-app.
+- **Swipeable Category Drawers**: All category drawers (Photos, Places, Albums, Dates, GIFs, Videos, People, Settings) support dragging down from the top header/chevron pill or tapping the downward chevron to return Home.
+
+### 3. On-Device AI People & Face Grouping
+- **Face Detection & Clustering**: Detects faces using bundled Google ML Kit Face Detection, computes face embeddings with **MobileFaceNet** (`mobilefacenet.tflite`), and clusters faces locally with DBSCAN without uploading anything or performing identity recognition.
+- **Pinpointed Circular Face Portraits**: Crop circles around each detected face bounding box (`bbox`) so People tiles and detected-face strips frame faces cleanly.
+- **Full-Screen Person Detail & Management**: Tapping a person opens a dedicated full-screen child view with a top-left Back button, a horizontally scrollable **Detected faces** strip, a 3-column **Photos** grid scoped to that person, and tools to **Rename**, **Merge** groups, **Split** individual faces out, or **Delete all face data**.
+
+### 4. Photo & Video Viewer
+- **Scoped Prev/Next Navigation**: Left/right arrows step strictly through the active collection (See All search results, Album, Category, or Person gallery) rather than jumping outside it.
+- **Pinch-to-Zoom & Pan**: Pinch up to `5×`, double-tap to toggle `1× ↔ 2.5×`, drag to pan when zoomed, and tap the live zoom pill to reset.
+- **In-App Playback & Metadata Sheet**: Plays animated GIFs and videos inside the viewer, shares media (`image/*` or `video/*`), inspects date/location/detected-people tags, and removes items from the local search index.
+
+### 5. Built-In Camera2 Viewfinder
+- **Self-Contained In-App Camera**: Live `TextureView` preview powered by Camera2 (never redirects to an external camera app) with front/back camera switching, aspect ratio cycling (`3:4`, `4:3`, `1:1`), composition grid toggle, shutter flash animation, and direct MediaStore JPEG capture with automatic background indexing.
+
+### 6. Personalization, Settings & Privacy
+- **Personal Settings**: Customize your **Display Name** (personalizes Pica's greeting), choose **App Theme** (`System`, `Light`, or `Dark`, with dark-mode fade-to-black transitions), and toggle **Companion Voice** and **Auto-Send after speaking**.
+- **Privacy & Permissions**: Dedicated management for **Photo Gallery**, **Video Library**, **Location Metadata**, **Microphone**, and **Camera** permissions, plus automatic fallback to Android System App Settings (**Open App Permissions**) if the OS suppresses a denied permission dialog.
+- **Gallery Indexing & Debug Controls**: WorkManager background scanner with live progress, speed (`photos/s`), Pause/Resume, **Scan Now**, **Index only while charging**, Re-index / Delete all local data actions, and a hidden performance telemetry panel (long-press About).
+
 ## Key Properties
 
 - **Offline by construction**: No `INTERNET` or `ACCESS_NETWORK_STATE` permissions in the merged manifest (explicitly stripped via `tools:node="remove"`), no analytics, no Firebase, no Play Services model downloads.
 - **Privacy first**: Audio is streamed in RAM only and never written to storage. Photo paths, face vectors, and voice transcripts are never logged. Face grouping is on-device clustering only (no identity recognition); all names are user-given.
-- **Demo mode out of the box**: When binary model weights are not yet placed in `app/src/main/assets/`, the app automatically runs with deterministic hash-based encoders, a stub speech engine, and a built-in Philippine fallback gazetteer, displaying a "Demo mode" banner in Settings and chip on Search.
+- **Bundled offline AI + graceful fallback**: Full MobileCLIP (`image_encoder_int8.tflite`, `text_encoder_int8.tflite`), MobileFaceNet (`mobilefacenet.tflite`), Vosk (`vosk-model-small-en-us`), and GeoNames (`cities.bin`) assets are bundled in `app/src/main/assets/`. If model assets are ever omitted in a custom build, deterministic fallback encoders activate automatically.
 - **Zero-logic design & character swaps**: See [DESIGN_HANDOFF.md](DESIGN_HANDOFF.md) and [VOICE_LINES.md](VOICE_LINES.md).
 - **What is missing & full setup checklist**: See [SETUP_AND_MISSING.md](SETUP_AND_MISSING.md).
 

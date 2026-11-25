@@ -91,6 +91,9 @@ interface PhotoDao {
     @Query("UPDATE photo SET folderName = :folderName WHERE mediaStoreId = :mediaStoreId AND (folderName IS NULL OR folderName = '')")
     suspend fun backfillFolderName(mediaStoreId: Long, folderName: String?)
 
+    @Query("UPDATE photo SET mimeType = :mimeType WHERE mediaStoreId = :mediaStoreId AND (mimeType IS NULL OR mimeType = '')")
+    suspend fun backfillMimeType(mediaStoreId: Long, mimeType: String?)
+
     @Query("DELETE FROM photo")
     suspend fun deleteAll()
 }

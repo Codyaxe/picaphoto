@@ -3,6 +3,8 @@ package com.picaphoto.ui.navigation
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -198,20 +200,51 @@ fun PicaphotoApp(
         }
     }
 
+    var lastPermissionPromptAtMs by remember { mutableStateOf(0L) }
+
+    fun openAppPermissionSettings() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
     val photosLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
-    ) {
+    ) { grants ->
         permissionSnapshot = PermissionChecker.readSnapshot(context)
         searchViewModel.refreshPermissions()
         photosViewModel.refreshPermissions()
+        val elapsed = SystemClock.elapsedRealtime() - lastPermissionPromptAtMs
+        val anyGranted = grants.values.any { it }
+        if (!anyGranted && elapsed < 350L) {
+            openAppPermissionSettings()
+        }
     }
 
     val singlePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-    ) {
+    ) { granted ->
         permissionSnapshot = PermissionChecker.readSnapshot(context)
         searchViewModel.refreshPermissions()
         photosViewModel.refreshPermissions()
+        val elapsed = SystemClock.elapsedRealtime() - lastPermissionPromptAtMs
+        if (!granted && elapsed < 350L) {
+            openAppPermissionSettings()
+        }
+    }
+
+    fun requestMultiplePermissionsWithFallback(perms: Array<String>) {
+        lastPermissionPromptAtMs = SystemClock.elapsedRealtime()
+        photosLauncher.launch(perms)
+    }
+
+    fun requestSinglePermissionWithFallback(perm: String) {
+        lastPermissionPromptAtMs = SystemClock.elapsedRealtime()
+        singlePermissionLauncher.launch(perm)
     }
 
     fun navigateHome(resetToDashboard: Boolean = true) {
@@ -442,6 +475,9 @@ fun PicaphotoApp(
                     onPhotoClickInCollection = { photoId, scopedIds ->
                         openPhotoViewer(photoId, scopedPhotoIds = scopedIds)
                     },
+                    onRequestVideoPermission = {
+                        requestMultiplePermissionsWithFallback(PermissionChecker.videoPermissionsToRequest())
+                    },
                     onBack = {
                         homeRevealToken++
                         navigateHome()
@@ -626,14 +662,21 @@ fun PicaphotoApp(
                 PermissionsDrawerScreen(
                     permissions = permissionSnapshot,
                     onRequestPhotos = {
-                        photosLauncher.launch(PermissionChecker.photoPermissionsToRequest())
+                        requestMultiplePermissionsWithFallback(PermissionChecker.photoPermissionsToRequest())
+                    },
+                    onRequestVideos = {
+                        requestMultiplePermissionsWithFallback(PermissionChecker.videoPermissionsToRequest())
                     },
                     onRequestLocation = {
-                        singlePermissionLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+                        requestSinglePermissionWithFallback(Manifest.permission.ACCESS_MEDIA_LOCATION)
                     },
                     onRequestMic = {
-                        singlePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        requestSinglePermissionWithFallback(Manifest.permission.RECORD_AUDIO)
                     },
+                    onRequestCamera = {
+                        requestSinglePermissionWithFallback(Manifest.permission.CAMERA)
+                    },
+                    onOpenSystemSettings = { openAppPermissionSettings() },
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -661,10 +704,11 @@ fun PicaphotoApp(
                     onPrevPhoto = { prevId?.let { viewerVm.loadPhoto(it) } },
                     onNextPhoto = { nextId?.let { viewerVm.loadPhoto(it) } },
                     onShare = {
-                        val uriStr = detail?.uri
+                        val current = detail
+                        val uriStr = current?.uri
                         if (!uriStr.isNullOrBlank()) {
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "image/*"
+                                type = if (current.isVideo) "video/*" else "image/*"
                                 putExtra(Intent.EXTRA_STREAM, Uri.parse(uriStr))
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }

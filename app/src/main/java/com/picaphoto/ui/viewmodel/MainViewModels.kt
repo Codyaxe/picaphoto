@@ -85,20 +85,59 @@ object PermissionChecker {
             Manifest.permission.RECORD_AUDIO,
         ) == PackageManager.PERMISSION_GRANTED
 
+        val canReadVideos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_MEDIA_VIDEO,
+            ) == PackageManager.PERMISSION_GRANTED ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                    ) == PackageManager.PERMISSION_GRANTED)
+        } else {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+
+        val hasCamera = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED
+
         return PermissionSnapshot(
             photoAccess = photoAccess,
             hasMediaLocation = hasLocation,
             hasRecordAudio = hasMic,
+            canReadVideos = canReadVideos,
+            hasCamera = hasCamera,
+        )
+    }
+
+    fun videoPermissionsToRequest(): Array<String> = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        )
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
+            Manifest.permission.READ_MEDIA_VIDEO,
+        )
+        else -> arrayOf(
+            Manifest.permission.READ_EXTERNAL_STORAGE,
         )
     }
 
     fun photoPermissionsToRequest(): Array<String> = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
             Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO,
             Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
         )
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
             Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VIDEO,
         )
         else -> arrayOf(
             Manifest.permission.READ_EXTERNAL_STORAGE,
@@ -668,6 +707,7 @@ data class PhotosUiState(
     val selectedAlbumId: String? = null,
     val totalCount: Int = 0,
     val hasMediaLocation: Boolean = false,
+    val canReadVideos: Boolean = true,
 ) {
     val hasActiveFilters: Boolean
         get() = onlyWithPlace ||
@@ -690,29 +730,147 @@ private data class PhotosControlState(
     val gridColumns: Int = 4,
     val selectedAlbumId: String? = null,
     val hasLocation: Boolean = false,
+    val canReadVideos: Boolean = false,
+    val refreshToken: Int = 0,
 )
 
+private data class MediaStoreExtraMedia(
+    val gifMediaIds: Set<Long> = emptySet(),
+    val videos: List<com.picaphoto.data.DeviceVideo> = emptyList(),
+)
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PhotosViewModel(
     private val container: AppContainer,
 ) : ViewModel() {
 
     private val _controls = MutableStateFlow(
-        PhotosControlState(
-            hasLocation = PermissionChecker.readSnapshot(container.appContext).hasMediaLocation,
-        ),
+        PermissionChecker.readSnapshot(container.appContext).let { snap ->
+            PhotosControlState(
+                hasLocation = snap.hasMediaLocation,
+                canReadVideos = snap.canReadVideos,
+            )
+        },
     )
+
+    private val galleryRefreshTrigger = kotlinx.coroutines.flow.merge(
+        container.mediaStoreRepository.observeGalleryChanges().map { Unit },
+        _controls.map { it.refreshToken },
+    )
+
+    private val extraMediaFlow: kotlinx.coroutines.flow.Flow<MediaStoreExtraMedia> =
+        galleryRefreshTrigger.flatMapLatest {
+            kotlinx.coroutines.flow.flow {
+                val gifs = container.mediaStoreRepository.queryGifMediaStoreIds()
+                val videos = container.mediaStoreRepository.queryAllVideos()
+                emit(MediaStoreExtraMedia(gifMediaIds = gifs, videos = videos))
+            }
+        }
 
     val state: StateFlow<PhotosUiState> = combine(
         container.database.photoDao().observeAllPhotos(),
         container.database.faceDao().observePhotoNamedPeople(),
         container.database.albumDao().observeAllAlbums(),
         container.database.albumDao().observeAllAlbumPhotos(),
+        extraMediaFlow,
         _controls,
-    ) { entities, namedPeopleRows, customAlbums, albumPhotoRefs, controls ->
+    ) { args ->
+        @Suppress("UNCHECKED_CAST")
+        val entities = args[0] as List<com.picaphoto.data.PhotoEntity>
+        @Suppress("UNCHECKED_CAST")
+        val namedPeopleRows = args[1] as List<com.picaphoto.data.PhotoPersonRow>
+        @Suppress("UNCHECKED_CAST")
+        val customAlbums = args[2] as List<com.picaphoto.data.AlbumEntity>
+        @Suppress("UNCHECKED_CAST")
+        val albumPhotoRefs = args[3] as List<com.picaphoto.data.AlbumPhotoCrossRef>
+        val extraMedia = args[4] as MediaStoreExtraMedia
+        val controls = args[5] as PhotosControlState
+
         val hasLocation = controls.hasLocation
         val zone = ZoneId.systemDefault()
         val nowMillis = System.currentTimeMillis()
         val unknownLabel = container.appContext.getString(R.string.photos_unknown_year)
+
+        if (controls.category == PhotoCategoryFilter.VIDEOS) {
+            val videoYears = extraMedia.videos.mapNotNull { v ->
+                v.dateTakenMillis.takeIf { it > 0L }?.let { Instant.ofEpochMilli(it).atZone(zone).year }
+            }.distinct().sortedDescending()
+
+            val filteredVideos = extraMedia.videos.filter { video ->
+                when (controls.dateFilter) {
+                    PhotoDateFilter.ALL -> true
+                    PhotoDateFilter.LAST_7_DAYS -> video.dateTakenMillis >= nowMillis - TimeUnit.DAYS.toMillis(7)
+                    PhotoDateFilter.LAST_30_DAYS -> video.dateTakenMillis >= nowMillis - TimeUnit.DAYS.toMillis(30)
+                    PhotoDateFilter.YEAR -> controls.selectedYear == null ||
+                        (video.dateTakenMillis > 0L && Instant.ofEpochMilli(video.dateTakenMillis).atZone(zone).year == controls.selectedYear)
+                }
+            }
+
+            val sortedVideos = when (controls.sortField) {
+                PhotoSortField.DATE -> {
+                    if (controls.sortDirection == PhotoSortDirection.DESCENDING) {
+                        filteredVideos.sortedByDescending { it.dateTakenMillis }
+                    } else {
+                        filteredVideos.sortedBy { it.dateTakenMillis }
+                    }
+                }
+                PhotoSortField.NAME -> {
+                    if (controls.sortDirection == PhotoSortDirection.ASCENDING) {
+                        filteredVideos.sortedWith(compareBy<com.picaphoto.data.DeviceVideo> { it.displayName.lowercase() }.thenByDescending { it.dateTakenMillis })
+                    } else {
+                        filteredVideos.sortedWith(compareByDescending<com.picaphoto.data.DeviceVideo> { it.displayName.lowercase() }.thenByDescending { it.dateTakenMillis })
+                    }
+                }
+            }
+
+            val videoSections = sortedVideos.groupBy { video ->
+                when (controls.sortField) {
+                    PhotoSortField.DATE -> {
+                        if (video.dateTakenMillis > 0L) {
+                            Instant.ofEpochMilli(video.dateTakenMillis).atZone(zone).year.toString()
+                        } else {
+                            unknownLabel
+                        }
+                    }
+                    PhotoSortField.NAME -> {
+                        val ch = video.displayName.trim().firstOrNull()?.uppercaseChar()
+                        if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
+                    }
+                }
+            }.map { (label, list) ->
+                PhotoYearSection(
+                    label = label,
+                    photos = list.map { v ->
+                        PhotoResult(
+                            id = -v.mediaStoreId,
+                            uri = v.uri.toString(),
+                            dateTaken = v.dateTakenMillis,
+                            placeName = v.folderName,
+                            city = v.displayName.ifBlank { null },
+                            score = 1f,
+                            mimeType = v.mimeType,
+                            durationMillis = v.durationMillis,
+                            isVideo = true,
+                        )
+                    },
+                )
+            }
+
+            return@combine PhotosUiState(
+                category = controls.category,
+                sortField = controls.sortField,
+                sortDirection = controls.sortDirection,
+                sortNewestFirst = controls.sortField == PhotoSortField.DATE && controls.sortDirection == PhotoSortDirection.DESCENDING,
+                dateFilter = controls.dateFilter,
+                selectedYear = controls.selectedYear,
+                availableYears = videoYears,
+                gridColumns = controls.gridColumns,
+                sections = videoSections,
+                totalCount = sortedVideos.size,
+                hasMediaLocation = hasLocation,
+                canReadVideos = controls.canReadVideos,
+            )
+        }
 
         val photoNamesMap = mutableMapOf<Long, MutableSet<String>>()
         for (row in namedPeopleRows) {
@@ -756,9 +914,13 @@ class PhotosViewModel(
                 else -> true
             }
 
+            val isGifPhoto = photo.mimeType.equals("image/gif", ignoreCase = true) ||
+                photo.uri.endsWith(".gif", ignoreCase = true) ||
+                photo.mediaStoreId in extraMedia.gifMediaIds
+
             val matchesCategory = when (controls.category) {
                 PhotoCategoryFilter.PLACES -> hasLocation && photoPlace != null
-                PhotoCategoryFilter.GIFS -> photo.uri.endsWith(".gif", ignoreCase = true)
+                PhotoCategoryFilter.GIFS -> isGifPhoto
                 else -> true
             }
 
@@ -789,6 +951,19 @@ class PhotosViewModel(
             }
         }
 
+        val photoToResult: (com.picaphoto.data.PhotoEntity) -> PhotoResult = {
+            val resolvedMime = it.mimeType ?: if (it.mediaStoreId in extraMedia.gifMediaIds) "image/gif" else null
+            PhotoResult(
+                id = it.id,
+                uri = it.uri,
+                dateTaken = it.dateTaken,
+                placeName = it.placeName,
+                city = it.city,
+                score = 1f,
+                mimeType = resolvedMime,
+            )
+        }
+
         val grouped = sorted.groupBy { photo ->
             when (controls.sortField) {
                 PhotoSortField.DATE -> {
@@ -808,29 +983,10 @@ class PhotosViewModel(
         val sections = grouped.map { (sectionLabel, list) ->
             PhotoYearSection(
                 label = sectionLabel,
-                photos = list.map {
-                    PhotoResult(
-                        id = it.id,
-                        uri = it.uri,
-                        dateTaken = it.dateTaken,
-                        placeName = it.placeName,
-                        city = it.city,
-                        score = 1f,
-                    )
-                },
+                photos = list.map(photoToResult),
             )
         }
 
-        val photoToResult: (com.picaphoto.data.PhotoEntity) -> PhotoResult = {
-            PhotoResult(
-                id = it.id,
-                uri = it.uri,
-                dateTaken = it.dateTaken,
-                placeName = it.placeName,
-                city = it.city,
-                score = 1f,
-            )
-        }
         val sortedById = sorted.associateBy { it.id }
         val assignedPhotoIds = albumPhotoRefs.map { it.photoId }.toSet()
         val albumIdToPhotoIds = albumPhotoRefs.groupBy({ it.albumId }, { it.photoId })
@@ -906,6 +1062,7 @@ class PhotosViewModel(
             selectedAlbumId = controls.selectedAlbumId,
             totalCount = sorted.size,
             hasMediaLocation = hasLocation,
+            canReadVideos = controls.canReadVideos,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -914,8 +1071,14 @@ class PhotosViewModel(
     )
 
     fun refreshPermissions() {
-        val granted = PermissionChecker.readSnapshot(container.appContext).hasMediaLocation
-        _controls.update { it.copy(hasLocation = granted) }
+        val snap = PermissionChecker.readSnapshot(container.appContext)
+        _controls.update {
+            it.copy(
+                hasLocation = snap.hasMediaLocation,
+                canReadVideos = snap.canReadVideos,
+                refreshToken = it.refreshToken + 1,
+            )
+        }
     }
 
     fun setCategory(category: PhotoCategoryFilter) {
@@ -1205,6 +1368,26 @@ class PhotoViewerViewModel(
             _prevPhotoId.value = if (idx > 0) allIds[idx - 1] else null
             _nextPhotoId.value = if (idx in 0 until allIds.lastIndex) allIds[idx + 1] else null
 
+            if (photoId < 0L) {
+                val video = container.mediaStoreRepository.queryVideoByMediaStoreId(-photoId)
+                if (video == null) {
+                    _detail.value = null
+                    return@launch
+                }
+                _detail.value = PhotoDetail(
+                    id = photoId,
+                    uri = video.uri.toString(),
+                    dateTaken = video.dateTakenMillis,
+                    placeName = video.folderName,
+                    city = video.displayName.ifBlank { null },
+                    people = emptyList(),
+                    mimeType = video.mimeType,
+                    durationMillis = video.durationMillis,
+                    isVideo = true,
+                )
+                return@launch
+            }
+
             val photo = container.database.photoDao().getById(photoId)
             if (photo == null) {
                 _detail.value = null
@@ -1218,6 +1401,7 @@ class PhotoViewerViewModel(
                 placeName = photo.placeName,
                 city = photo.city,
                 people = groups.map { PersonTag(it.id, it.name) },
+                mimeType = photo.mimeType,
             )
         }
     }
@@ -1225,8 +1409,10 @@ class PhotoViewerViewModel(
     fun deletePhotoFromIndex(photoId: Long, onDeleted: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             activePhotoIds = activePhotoIds?.filterNot { it == photoId }
-            container.database.photoDao().deleteById(photoId)
-            container.database.faceDao().deleteEmptyGroups()
+            if (photoId >= 0L) {
+                container.database.photoDao().deleteById(photoId)
+                container.database.faceDao().deleteEmptyGroups()
+            }
             withContext(Dispatchers.Main) {
                 onDeleted()
             }

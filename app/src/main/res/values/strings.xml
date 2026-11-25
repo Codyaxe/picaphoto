@@ -43,6 +43,13 @@
     <string name="onboarding_request_photos">Allow Photos</string>
     <string name="onboarding_request_location">Allow Location Metadata</string>
     <string name="onboarding_request_mic">Allow Microphone</string>
+    <string name="perm_videos_title">Video Library Access</string>
+    <string name="perm_videos_desc">Lets you browse and play your on-device videos offline inside PicaPhoto.</string>
+    <string name="perm_camera_title">Camera Access</string>
+    <string name="perm_camera_desc">Lets you take photos using PicaPhoto’s built-in camera viewfinder.</string>
+    <string name="perm_request_camera">Allow Camera</string>
+    <string name="perm_open_system_settings">Open App Permissions</string>
+    <string name="perm_open_system_settings_desc">If Android didn’t show a prompt, enable or change any permission in system settings.</string>
 
     <!-- Home / Chat / Search -->
     <string name="home_greeting_bubble">Hello! I’m Pica, your offline AI Companion.\n\nTell me a memory and I’ll find the photos for you!</string>
@@ -125,6 +132,14 @@
     <string name="settings_version_offline">v%1$s (Offline)</string>
     <string name="photos_empty_title">No photos yet</string>
     <string name="photos_empty_body">Allow photo access or run Indexing to populate your gallery.</string>
+    <string name="gifs_empty_title">No GIFs yet</string>
+    <string name="gifs_empty_body">Animated GIFs saved on your device will appear here.</string>
+    <string name="videos_empty_title">No videos yet</string>
+    <string name="videos_empty_body">Videos saved on your device will appear here.</string>
+    <string name="videos_permission_banner">Video access is off — allow video permission to load videos from your device.</string>
+    <string name="videos_allow_button">Allow Videos</string>
+    <string name="places_empty_title">No location photos yet</string>
+    <string name="places_empty_body">Photos with GPS tags will appear here when media location access is allowed.</string>
     <string name="photos_unknown_year">Undated</string>
     <string name="photos_filter_cd">Filter photos</string>
     <string name="photos_sort_cd">Sort photos</string>

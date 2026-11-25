@@ -40,6 +40,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.GifBox
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -110,6 +112,7 @@ fun PhotosScreen(
     onDeletePhotos: (Collection<Long>) -> Unit = {},
     onPhotoClick: (Long) -> Unit,
     onPhotoClickInCollection: (Long, List<Long>) -> Unit = { id, _ -> onPhotoClick(id) },
+    onRequestVideoPermission: () -> Unit = {},
     onBack: () -> Unit = {},
     closeRequestToken: Int = 0,
     fadeInFromWhiteOnOpen: Boolean = false,
@@ -219,6 +222,26 @@ fun PhotosScreen(
                 )
             }
 
+            if (!state.canReadVideos && state.category == PhotoCategoryFilter.VIDEOS) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = DesignTokens.Spacing.s15),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+                ) {
+                    StatusBanner(
+                        icon = Icons.Rounded.Videocam,
+                        text = stringResource(R.string.videos_permission_banner),
+                    )
+                    PicaPillActionButton(
+                        text = stringResource(R.string.videos_allow_button),
+                        isPrimary = true,
+                        useGradient = false,
+                        onClick = onRequestVideoPermission,
+                    )
+                }
+            }
+
             when {
                 isAlbumsOverview -> {
                     AlbumsGridContent(
@@ -237,6 +260,28 @@ fun PhotosScreen(
                     )
                 }
                 state.sections.isEmpty() -> {
+                    val (emptyIcon, emptyTitle, emptyBody) = when (state.category) {
+                        PhotoCategoryFilter.GIFS -> Triple(
+                            Icons.Rounded.GifBox,
+                            stringResource(R.string.gifs_empty_title),
+                            stringResource(R.string.gifs_empty_body),
+                        )
+                        PhotoCategoryFilter.VIDEOS -> Triple(
+                            Icons.Rounded.Videocam,
+                            stringResource(R.string.videos_empty_title),
+                            stringResource(R.string.videos_empty_body),
+                        )
+                        PhotoCategoryFilter.PLACES -> Triple(
+                            AppIcons.LocationOn,
+                            stringResource(R.string.places_empty_title),
+                            stringResource(R.string.places_empty_body),
+                        )
+                        else -> Triple(
+                            AppIcons.PhotoLibrary,
+                            stringResource(R.string.photos_empty_title),
+                            stringResource(R.string.photos_empty_body),
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -244,9 +289,9 @@ fun PhotosScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         EmptyStateCard(
-                            icon = AppIcons.PhotoLibrary,
-                            title = stringResource(R.string.photos_empty_title),
-                            body = stringResource(R.string.photos_empty_body),
+                            icon = emptyIcon,
+                            title = emptyTitle,
+                            body = emptyBody,
                         )
                     }
                 }

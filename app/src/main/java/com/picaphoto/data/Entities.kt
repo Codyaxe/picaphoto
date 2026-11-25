@@ -25,6 +25,7 @@ data class PhotoEntity(
     val placeName: String?,
     val city: String?,
     val folderName: String? = null,
+    val mimeType: String? = null,
     @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val embedding: ByteArray,
     val indexedAt: Long,
 ) {
@@ -40,6 +41,7 @@ data class PhotoEntity(
             placeName == other.placeName &&
             city == other.city &&
             folderName == other.folderName &&
+            mimeType == other.mimeType &&
             embedding.contentEquals(other.embedding) &&
             indexedAt == other.indexedAt
     }
@@ -54,6 +56,7 @@ data class PhotoEntity(
         result = 31 * result + (placeName?.hashCode() ?: 0)
         result = 31 * result + (city?.hashCode() ?: 0)
         result = 31 * result + (folderName?.hashCode() ?: 0)
+        result = 31 * result + (mimeType?.hashCode() ?: 0)
         result = 31 * result + embedding.contentHashCode()
         result = 31 * result + indexedAt.hashCode()
         return result

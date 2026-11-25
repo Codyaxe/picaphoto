@@ -1,5 +1,11 @@
 package com.picaphoto.ui.screens
 
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.net.Uri
+import android.widget.ImageView
+import android.widget.MediaController
+import android.widget.VideoView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -39,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,11 +58,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import coil3.compose.AsyncImage
 import com.picaphoto.R
 import com.picaphoto.domain.PhotoDetail
@@ -63,6 +72,8 @@ import com.picaphoto.ui.components.EmptyStateCard
 import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -219,20 +230,85 @@ fun PhotoViewerScreen(
                         translationX = offset.x
                         translationY = offset.y
                     }
-                if (detail.uri.isNotBlank()) {
-                    AsyncImage(
-                        model = detail.uri,
-                        contentDescription = stringResource(R.string.viewer_title),
-                        contentScale = ContentScale.Fit,
-                        modifier = photoModifier,
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(id = AppIcons.Drawables.SampleLakeDusk),
-                        contentDescription = stringResource(R.string.viewer_title),
-                        contentScale = ContentScale.Fit,
-                        modifier = photoModifier,
-                    )
+                val isGif = !detail.isVideo && detail.mimeType.equals("image/gif", ignoreCase = true)
+                when {
+                    detail.isVideo && detail.uri.isNotBlank() -> {
+                        AndroidView(
+                            factory = { ctx ->
+                                VideoView(ctx).apply {
+                                    val controller = MediaController(ctx).apply {
+                                        setAnchorView(this@apply)
+                                    }
+                                    setMediaController(controller)
+                                    setOnPreparedListener { mp ->
+                                        mp.isLooping = true
+                                        start()
+                                    }
+                                }
+                            },
+                            update = { view ->
+                                if (view.tag != detail.uri) {
+                                    view.tag = detail.uri
+                                    view.setVideoURI(Uri.parse(detail.uri))
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    isGif && detail.uri.isNotBlank() -> {
+                        val context = LocalContext.current
+                        val drawable by produceState<android.graphics.drawable.Drawable?>(
+                            initialValue = null,
+                            key1 = detail.uri,
+                        ) {
+                            value = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val src = ImageDecoder.createSource(context.contentResolver, Uri.parse(detail.uri))
+                                    ImageDecoder.decodeDrawable(src)
+                                }.getOrNull()
+                            }
+                        }
+                        val loadedDrawable = drawable
+                        if (loadedDrawable != null) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    ImageView(ctx).apply {
+                                        scaleType = ImageView.ScaleType.FIT_CENTER
+                                    }
+                                },
+                                update = { iv ->
+                                    if (iv.drawable !== loadedDrawable) {
+                                        iv.setImageDrawable(loadedDrawable)
+                                        (loadedDrawable as? AnimatedImageDrawable)?.start()
+                                    }
+                                },
+                                modifier = photoModifier,
+                            )
+                        } else {
+                            AsyncImage(
+                                model = detail.uri,
+                                contentDescription = stringResource(R.string.viewer_title),
+                                contentScale = ContentScale.Fit,
+                                modifier = photoModifier,
+                            )
+                        }
+                    }
+                    detail.uri.isNotBlank() -> {
+                        AsyncImage(
+                            model = detail.uri,
+                            contentDescription = stringResource(R.string.viewer_title),
+                            contentScale = ContentScale.Fit,
+                            modifier = photoModifier,
+                        )
+                    }
+                    else -> {
+                        Image(
+                            painter = painterResource(id = AppIcons.Drawables.SampleLakeDusk),
+                            contentDescription = stringResource(R.string.viewer_title),
+                            contentScale = ContentScale.Fit,
+                            modifier = photoModifier,
+                        )
+                    }
                 }
 
                 androidx.compose.animation.AnimatedVisibility(

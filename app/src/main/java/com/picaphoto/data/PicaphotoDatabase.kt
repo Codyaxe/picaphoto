@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AlbumEntity::class,
         AlbumPhotoCrossRef::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class PicaphotoDatabase : RoomDatabase() {
@@ -63,13 +63,19 @@ abstract class PicaphotoDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `photo` ADD COLUMN `mimeType` TEXT DEFAULT NULL")
+            }
+        }
+
         fun create(context: Context): PicaphotoDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 PicaphotoDatabase::class.java,
                 DB_NAME,
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

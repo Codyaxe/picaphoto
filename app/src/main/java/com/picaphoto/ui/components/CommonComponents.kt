@@ -1,5 +1,11 @@
 package com.picaphoto.ui.components
 
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.util.LruCache
+import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
@@ -26,6 +32,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +67,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,7 +77,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,20 +94,24 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,6 +119,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.picaphoto.R
 import com.picaphoto.domain.PhotoResult
@@ -115,7 +130,9 @@ import com.picaphoto.ui.viewmodel.OrganizerPanelMode
 import com.picaphoto.ui.viewmodel.PhotoDateFilter
 import com.picaphoto.ui.viewmodel.PhotoSortDirection
 import com.picaphoto.ui.viewmodel.PhotoSortField
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 enum class PicaNavTab {
@@ -291,9 +308,34 @@ fun PicaCategoryDrawerSheet(
 
     PicaCherryBackdrop(modifier = modifier) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val progress = drawerProgress.value
+            val density = LocalDensity.current
             val companionStageDp = 216.dp
-            val companionStagePx = with(LocalDensity.current) { companionStageDp.toPx() }
+            val companionStagePx = with(density) { companionStageDp.toPx() }.coerceAtLeast(1f)
+            val dismissThresholdPx = with(density) { 78.dp.toPx() }
+            var dragOffsetPx by remember(drawerKey) { mutableFloatStateOf(0f) }
+            val progress = (drawerProgress.value - (dragOffsetPx / companionStagePx)).coerceIn(0f, 1f)
+            val swipeModifier = Modifier.pointerInput(drawerKey) {
+                detectVerticalDragGestures(
+                    onVerticalDrag = { _, dragAmount ->
+                        if (!isClosingState.value && !isLaunchingChat.value) {
+                            dragOffsetPx = (dragOffsetPx + dragAmount).coerceAtLeast(0f)
+                        }
+                    },
+                    onDragEnd = {
+                        if (dragOffsetPx > dismissThresholdPx) {
+                            val currentFrac = (drawerProgress.value - (dragOffsetPx / companionStagePx)).coerceIn(0f, 1f)
+                            dragOffsetPx = 0f
+                            scope.launch {
+                                drawerProgress.snapTo(currentFrac)
+                                closeWithAnimation()
+                            }
+                        } else {
+                            dragOffsetPx = 0f
+                        }
+                    },
+                    onDragCancel = { dragOffsetPx = 0f },
+                )
+            }
             val headerHeight = DesignTokens.ComponentSize.headerHeight
             val pillWidth = 108.dp
             val pillHeight = DesignTokens.ComponentSize.aiPillHeight
@@ -338,20 +380,31 @@ fun PicaCategoryDrawerSheet(
                             ),
                             color = sheetColor,
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(top = DesignTokens.Spacing.s15)
-                                    .padding(horizontal = DesignTokens.Spacing.s15)
-                                    .graphicsLayer {
-                                        alpha = ((progress - 0.15f) / 0.85f).coerceIn(0f, 1f)
-                                    },
-                                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                                content = content,
-                            )
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(top = DesignTokens.Spacing.s15)
+                                        .padding(horizontal = DesignTokens.Spacing.s15)
+                                        .graphicsLayer {
+                                            alpha = ((progress - 0.15f) / 0.85f).coerceIn(0f, 1f)
+                                        },
+                                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                                    content = content,
+                                )
+
+                                // Swipe-down gesture strip across top curve + drawer header title row
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(64.dp)
+                                        .align(Alignment.TopCenter)
+                                        .then(swipeModifier),
+                                )
+                            }
                         }
 
-                        // Centered downward chevron circle pill (drawer back/close button)
+                        // Centered downward chevron circle pill (tap OR swipe down to close)
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.background,
@@ -363,6 +416,7 @@ fun PicaCategoryDrawerSheet(
                                 .graphicsLayer {
                                     alpha = (progress * 1.4f).coerceIn(0f, 1f)
                                 }
+                                .then(swipeModifier)
                                 .clickable(onClick = closeWithAnimation),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -966,12 +1020,61 @@ fun SquarePhotoTile(
         contentAlignment = Alignment.Center,
     ) {
         if (photo.uri.isNotBlank()) {
-            AsyncImage(
-                model = photo.uri,
-                contentDescription = photo.city ?: stringResource(R.string.viewer_title),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (photo.isVideo) {
+                VideoThumbnailImage(
+                    videoUri = photo.uri,
+                    contentDescription = photo.city ?: stringResource(R.string.viewer_title),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                AsyncImage(
+                    model = photo.uri,
+                    contentDescription = photo.city ?: stringResource(R.string.viewer_title),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        if (!selectionMode && photo.isVideo) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .clip(DesignTokens.PillShape)
+                    .background(DesignTokens.LightColors.pureBlack.copy(alpha = 0.65f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = DesignTokens.LightColors.pureWhite,
+                    modifier = Modifier.size(12.dp),
+                )
+                if (photo.durationMillis > 0L) {
+                    Text(
+                        text = formatVideoDuration(photo.durationMillis),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = DesignTokens.LightColors.pureWhite,
+                    )
+                }
+            }
+        } else if (!selectionMode && photo.mimeType.equals("image/gif", ignoreCase = true)) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+                    .clip(DesignTokens.PillShape)
+                    .background(DesignTokens.LightColors.pureBlack.copy(alpha = 0.65f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "GIF",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    color = DesignTokens.LightColors.pureWhite,
+                )
+            }
         }
         if (selected) {
             Box(
@@ -1347,6 +1450,10 @@ fun PicaPhotoOrganizerOverlay(
                 .navigationBarsPadding()
                 .padding(horizontal = DesignTokens.Spacing.lg, vertical = DesignTokens.Spacing.lg),
         ) {
+            val density = LocalDensity.current
+            val organizerDismissThresholdPx = with(density) { 72.dp.toPx() }
+            var organizerDragOffsetPx by remember(visible) { mutableFloatStateOf(0f) }
+
             Surface(
                 shape = RoundedCornerShape(DesignTokens.Radii.sheet),
                 color = panelBg,
@@ -1354,20 +1461,52 @@ fun PicaPhotoOrganizerOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 560.dp)
+                    .graphicsLayer { translationY = organizerDragOffsetPx }
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(DesignTokens.Spacing.s20),
-                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg),
+                        .padding(
+                            start = DesignTokens.Spacing.s20,
+                            end = DesignTokens.Spacing.s20,
+                            top = DesignTokens.Spacing.sm,
+                            bottom = DesignTokens.Spacing.s20,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
                 ) {
-                    // Header: Segmented Sort / Filter / View pill switcher + X close button
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                    // Swipe-down grab bar + segmented Sort / Filter / View pill switcher + X close button
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(visible) {
+                                detectVerticalDragGestures(
+                                    onVerticalDrag = { _, dragAmount ->
+                                        organizerDragOffsetPx = (organizerDragOffsetPx + dragAmount).coerceAtLeast(0f)
+                                    },
+                                    onDragEnd = {
+                                        if (organizerDragOffsetPx > organizerDismissThresholdPx) {
+                                            onDismiss()
+                                        }
+                                        organizerDragOffsetPx = 0f
+                                    },
+                                    onDragCancel = { organizerDragOffsetPx = 0f },
+                                )
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 38.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.outlineVariant),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                        ) {
                         Row(
                             modifier = Modifier
                                 .weight(1f)
@@ -1427,6 +1566,7 @@ fun PicaPhotoOrganizerOverlay(
                                 modifier = Modifier.size(DesignTokens.IconSize.sm),
                             )
                         }
+                    }
                     }
 
                     AnimatedContent(
@@ -1757,5 +1897,87 @@ private fun OrganizerGridModeCard(
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
+    }
+}
+
+private object VideoThumbnailCache {
+    val lru = object : LruCache<String, ImageBitmap>(80) {}
+}
+
+@Composable
+private fun VideoThumbnailImage(
+    videoUri: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val thumbnail by produceState<ImageBitmap?>(
+        initialValue = VideoThumbnailCache.lru.get(videoUri),
+        key1 = videoUri,
+    ) {
+        val cached = VideoThumbnailCache.lru.get(videoUri)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        val decoded = withContext(Dispatchers.IO) {
+            runCatching {
+                val parsed = Uri.parse(videoUri)
+                val bmp: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    runCatching {
+                        context.contentResolver.loadThumbnail(parsed, Size(384, 384), null)
+                    }.getOrNull()
+                } else {
+                    null
+                } ?: run {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(context, parsed)
+                        retriever.getFrameAtTime(0L)
+                    } finally {
+                        retriever.release()
+                    }
+                }
+                bmp?.asImageBitmap()
+            }.getOrNull()
+        }
+        if (decoded != null) {
+            VideoThumbnailCache.lru.put(videoUri, decoded)
+        }
+        value = decoded
+    }
+
+    val bmp = thumbnail
+    if (bmp != null) {
+        Image(
+            bitmap = bmp,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
+    } else {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+    }
+}
+
+private fun formatVideoDuration(durationMillis: Long): String {
+    val totalSec = (durationMillis / 1000L).coerceAtLeast(0L)
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    val hours = mins / 60L
+    return if (hours > 0L) {
+        "%d:%02d:%02d".format(hours, mins % 60L, secs)
+    } else {
+        "%d:%02d".format(mins, secs)
     }
 }

@@ -38,6 +38,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -185,8 +189,11 @@ fun OnboardingScreen(
 fun PermissionsDrawerScreen(
     permissions: PermissionSnapshot,
     onRequestPhotos: () -> Unit,
+    onRequestVideos: () -> Unit = onRequestPhotos,
     onRequestLocation: () -> Unit,
     onRequestMic: () -> Unit,
+    onRequestCamera: () -> Unit = {},
+    onOpenSystemSettings: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -249,8 +256,12 @@ fun PermissionsDrawerScreen(
             PermissionCardsList(
                 permissions = permissions,
                 onRequestPhotos = onRequestPhotos,
+                onRequestVideos = onRequestVideos,
                 onRequestLocation = onRequestLocation,
                 onRequestMic = onRequestMic,
+                onRequestCamera = onRequestCamera,
+                onOpenSystemSettings = onOpenSystemSettings,
+                includeExtendedMediaAndCamera = true,
                 showSkipActions = false,
                 onSkipOptional = {},
             )
@@ -308,8 +319,12 @@ private fun PermissionsSheetContent(
 private fun PermissionCardsList(
     permissions: PermissionSnapshot,
     onRequestPhotos: () -> Unit,
+    onRequestVideos: () -> Unit = onRequestPhotos,
     onRequestLocation: () -> Unit,
     onRequestMic: () -> Unit,
+    onRequestCamera: () -> Unit = {},
+    onOpenSystemSettings: (() -> Unit)? = null,
+    includeExtendedMediaAndCamera: Boolean = false,
     showSkipActions: Boolean,
     onSkipOptional: () -> Unit,
 ) {
@@ -334,6 +349,25 @@ private fun PermissionCardsList(
             onAction = onRequestPhotos,
             onSkip = {},
         )
+
+        if (includeExtendedMediaAndCamera) {
+            PermissionExplanationCard(
+                icon = Icons.Rounded.Videocam,
+                title = stringResource(R.string.perm_videos_title),
+                description = stringResource(R.string.perm_videos_desc),
+                statusLabel = if (permissions.canReadVideos) {
+                    stringResource(R.string.perm_status_granted)
+                } else {
+                    stringResource(R.string.perm_status_denied)
+                },
+                isGranted = permissions.canReadVideos,
+                isPartial = false,
+                actionLabel = stringResource(R.string.videos_allow_button),
+                showSkip = false,
+                onAction = onRequestVideos,
+                onSkip = {},
+            )
+        }
 
         PermissionExplanationCard(
             icon = AppIcons.LocationOn,
@@ -368,6 +402,76 @@ private fun PermissionCardsList(
             onAction = onRequestMic,
             onSkip = onSkipOptional,
         )
+
+        if (includeExtendedMediaAndCamera) {
+            PermissionExplanationCard(
+                icon = Icons.Rounded.PhotoCamera,
+                title = stringResource(R.string.perm_camera_title),
+                description = stringResource(R.string.perm_camera_desc),
+                statusLabel = if (permissions.hasCamera) {
+                    stringResource(R.string.perm_status_granted)
+                } else {
+                    stringResource(R.string.perm_status_denied)
+                },
+                isGranted = permissions.hasCamera,
+                isPartial = false,
+                actionLabel = stringResource(R.string.perm_request_camera),
+                showSkip = false,
+                onAction = onRequestCamera,
+                onSkip = {},
+            )
+
+            if (onOpenSystemSettings != null) {
+                val cardColor = if (PicaphotoTheme.isDarkTheme) {
+                    MaterialTheme.colorScheme.surfaceVariant
+                } else {
+                    DesignTokens.LightColors.pureWhite
+                }
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(DesignTokens.Radii.md),
+                    color = cardColor,
+                    border = BorderStroke(
+                        DesignTokens.ComponentSize.borderThin,
+                        MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(DesignTokens.Spacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(DesignTokens.IconSize.md),
+                            )
+                            Text(
+                                text = stringResource(R.string.perm_open_system_settings),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.perm_open_system_settings_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        PicaPillActionButton(
+                            text = stringResource(R.string.perm_open_system_settings),
+                            onClick = onOpenSystemSettings,
+                            isPrimary = false,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -25,6 +25,16 @@ data class DevicePhoto(
     val folderName: String? = null,
 )
 
+data class DeviceVideo(
+    val mediaStoreId: Long,
+    val uri: Uri,
+    val dateTakenMillis: Long,
+    val mimeType: String,
+    val durationMillis: Long,
+    val displayName: String,
+    val folderName: String? = null,
+)
+
 class MediaStoreRepository(private val context: Context) {
 
     private val resolver: ContentResolver get() = context.contentResolver
@@ -82,6 +92,153 @@ class MediaStoreRepository(private val context: Context) {
             return@withContext emptyList()
         }
         result
+    }
+
+    /** Queries MediaStore for GIF image IDs (used to match pre-migration photos as well as new scans). */
+    suspend fun queryGifMediaStoreIds(): Set<Long> = withContext(Dispatchers.IO) {
+        val ids = HashSet<Long>()
+        val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.MIME_TYPE)
+        val selection = "${MediaStore.Images.Media.MIME_TYPE} = ?"
+        val args = arrayOf("image/gif")
+        try {
+            resolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                args,
+                null,
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                while (cursor.moveToNext()) {
+                    ids += cursor.getLong(idCol)
+                }
+            }
+        } catch (_: SecurityException) {
+            return@withContext emptySet()
+        }
+        ids
+    }
+
+    /** Queries MediaStore for device videos ordered newest first. */
+    suspend fun queryAllVideos(): List<DeviceVideo> = withContext(Dispatchers.IO) {
+        val result = mutableListOf<DeviceVideo>()
+        val projection = arrayOf(
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.DATE_TAKEN,
+            MediaStore.Video.Media.DATE_ADDED,
+            MediaStore.Video.Media.MIME_TYPE,
+            MediaStore.Video.Media.DURATION,
+            MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+            MediaStore.Video.Media.RELATIVE_PATH,
+        )
+        val sortOrder = "${MediaStore.Video.Media.DATE_TAKEN} DESC, ${MediaStore.Video.Media.DATE_ADDED} DESC"
+
+        try {
+            resolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                null,
+                null,
+                sortOrder,
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                val dateTakenCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_TAKEN)
+                val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+                val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.MIME_TYPE)
+                val durCol = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
+                val nameCol = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
+                val bucketCol = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+                val relPathCol = cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
+
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    val dateTaken = cursor.getLong(dateTakenCol)
+                    val dateAddedSec = cursor.getLong(dateAddedCol)
+                    val effectiveDate = if (dateTaken > 0L) dateTaken else dateAddedSec * 1000L
+                    val mime = cursor.getString(mimeCol).orEmpty()
+                    val duration = if (durCol >= 0) cursor.getLong(durCol).coerceAtLeast(0L) else 0L
+                    val displayName = if (nameCol >= 0) cursor.getString(nameCol).orEmpty() else ""
+                    val bucket = if (bucketCol >= 0) cursor.getString(bucketCol)?.trim()?.takeIf(String::isNotBlank) else null
+                    val relPath = if (relPathCol >= 0) cursor.getString(relPathCol)?.trim()?.trim('/') else null
+                    val folder = extractDcimFolderName(relPath, bucket)
+                    val uri = ContentUris.withAppendedId(
+                        MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                        id,
+                    )
+                    result += DeviceVideo(
+                        mediaStoreId = id,
+                        uri = uri,
+                        dateTakenMillis = effectiveDate,
+                        mimeType = mime.ifBlank { "video/mp4" },
+                        durationMillis = duration,
+                        displayName = displayName,
+                        folderName = folder,
+                    )
+                }
+            }
+        } catch (_: SecurityException) {
+            return@withContext emptyList()
+        }
+        result
+    }
+
+    /** Looks up a single video by MediaStore ID for in-app playback in PhotoViewerScreen. */
+    suspend fun queryVideoByMediaStoreId(mediaStoreId: Long): DeviceVideo? = withContext(Dispatchers.IO) {
+        val projection = arrayOf(
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.DATE_TAKEN,
+            MediaStore.Video.Media.DATE_ADDED,
+            MediaStore.Video.Media.MIME_TYPE,
+            MediaStore.Video.Media.DURATION,
+            MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+            MediaStore.Video.Media.RELATIVE_PATH,
+        )
+        try {
+            resolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                "${MediaStore.Video.Media._ID} = ?",
+                arrayOf(mediaStoreId.toString()),
+                null,
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@withContext null
+                val dateTakenCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_TAKEN)
+                val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+                val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.MIME_TYPE)
+                val durCol = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
+                val nameCol = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
+                val bucketCol = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+                val relPathCol = cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
+
+                val dateTaken = cursor.getLong(dateTakenCol)
+                val dateAddedSec = cursor.getLong(dateAddedCol)
+                val effectiveDate = if (dateTaken > 0L) dateTaken else dateAddedSec * 1000L
+                val mime = cursor.getString(mimeCol).orEmpty()
+                val duration = if (durCol >= 0) cursor.getLong(durCol).coerceAtLeast(0L) else 0L
+                val displayName = if (nameCol >= 0) cursor.getString(nameCol).orEmpty() else ""
+                val bucket = if (bucketCol >= 0) cursor.getString(bucketCol)?.trim()?.takeIf(String::isNotBlank) else null
+                val relPath = if (relPathCol >= 0) cursor.getString(relPathCol)?.trim()?.trim('/') else null
+                val folder = extractDcimFolderName(relPath, bucket)
+                val uri = ContentUris.withAppendedId(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    mediaStoreId,
+                )
+                return@withContext DeviceVideo(
+                    mediaStoreId = mediaStoreId,
+                    uri = uri,
+                    dateTakenMillis = effectiveDate,
+                    mimeType = mime.ifBlank { "video/mp4" },
+                    durationMillis = duration,
+                    displayName = displayName,
+                    folderName = folder,
+                )
+            }
+        } catch (_: SecurityException) {
+            null
+        }
+        null
     }
 
     private fun extractDcimFolderName(relativePath: String?, bucketName: String?): String? {
@@ -145,7 +302,7 @@ class MediaStoreRepository(private val context: Context) {
         }
     }
 
-    /** Emits Unit whenever MediaStore image content changes. */
+    /** Emits Unit whenever MediaStore image or video content changes. */
     fun observeGalleryChanges(): Flow<Unit> = callbackFlow {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
@@ -155,6 +312,11 @@ class MediaStoreRepository(private val context: Context) {
         try {
             resolver.registerContentObserver(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                true,
+                observer,
+            )
+            resolver.registerContentObserver(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
                 true,
                 observer,
             )

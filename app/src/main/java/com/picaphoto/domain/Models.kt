@@ -20,6 +20,9 @@ data class PhotoResult(
     val placeName: String?,
     val city: String?,
     val score: Float,
+    val mimeType: String? = null,
+    val durationMillis: Long = 0L,
+    val isVideo: Boolean = false,
 )
 
 data class PhotoDetail(
@@ -29,6 +32,9 @@ data class PhotoDetail(
     val placeName: String?,
     val city: String?,
     val people: List<PersonTag>,
+    val mimeType: String? = null,
+    val durationMillis: Long = 0L,
+    val isVideo: Boolean = false,
 )
 
 data class PersonTag(
@@ -68,6 +74,8 @@ data class PermissionSnapshot(
     val photoAccess: PhotoAccessLevel = PhotoAccessLevel.NONE,
     val hasMediaLocation: Boolean = false,
     val hasRecordAudio: Boolean = false,
+    val canReadVideos: Boolean = false,
+    val hasCamera: Boolean = false,
 ) {
     val canReadPhotos: Boolean
         get() = photoAccess != PhotoAccessLevel.NONE

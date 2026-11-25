@@ -67,10 +67,15 @@ class IndexingWorker(
         }
 
         val totalCount = devicePhotos.size
-        // Backfill DCIM/MediaStore folder names for already-indexed photos upgraded from schema v2
+        // Backfill DCIM/MediaStore folder names & mime types for already-indexed photos upgraded from earlier schemas
         for (dp in devicePhotos) {
-            if (dp.mediaStoreId in alreadyIndexedIds && !dp.folderName.isNullOrBlank()) {
-                photoDao.backfillFolderName(dp.mediaStoreId, dp.folderName)
+            if (dp.mediaStoreId in alreadyIndexedIds) {
+                if (!dp.folderName.isNullOrBlank()) {
+                    photoDao.backfillFolderName(dp.mediaStoreId, dp.folderName)
+                }
+                if (dp.mimeType.isNotBlank()) {
+                    photoDao.backfillMimeType(dp.mediaStoreId, dp.mimeType)
+                }
             }
         }
         val remaining = devicePhotos.filter { it.mediaStoreId !in alreadyIndexedIds }
@@ -139,6 +144,7 @@ class IndexingWorker(
                             placeName = place?.placeName,
                             city = place?.city,
                             folderName = devicePhoto.folderName,
+                            mimeType = devicePhoto.mimeType.ifBlank { null },
                             embedding = imageEmbedding,
                             indexedAt = System.currentTimeMillis(),
                         ),
