@@ -67,6 +67,12 @@ class IndexingWorker(
         }
 
         val totalCount = devicePhotos.size
+        // Backfill DCIM/MediaStore folder names for already-indexed photos upgraded from schema v2
+        for (dp in devicePhotos) {
+            if (dp.mediaStoreId in alreadyIndexedIds && !dp.folderName.isNullOrBlank()) {
+                photoDao.backfillFolderName(dp.mediaStoreId, dp.folderName)
+            }
+        }
         val remaining = devicePhotos.filter { it.mediaStoreId !in alreadyIndexedIds }
         var indexedCount = photoDao.countPhotos()
 
@@ -132,6 +138,7 @@ class IndexingWorker(
                             lng = if (hasLocationPermission) exif.lng else null,
                             placeName = place?.placeName,
                             city = place?.city,
+                            folderName = devicePhoto.folderName,
                             embedding = imageEmbedding,
                             indexedAt = System.currentTimeMillis(),
                         ),

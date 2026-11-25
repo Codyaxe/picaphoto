@@ -102,12 +102,18 @@ private val DarkExtendedColors = ExtendedColors(
 )
 
 val LocalExtendedColors = staticCompositionLocalOf { LightExtendedColors }
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
 object PicaphotoTheme {
     val extendedColors: ExtendedColors
         @Composable
         @ReadOnlyComposable
         get() = LocalExtendedColors.current
+
+    val isDarkTheme: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalIsDarkTheme.current
 }
 
 @Composable
@@ -118,7 +124,10 @@ fun PicaphotoTheme(
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
 
-    CompositionLocalProvider(LocalExtendedColors provides extendedColors) {
+    CompositionLocalProvider(
+        LocalExtendedColors provides extendedColors,
+        LocalIsDarkTheme provides darkTheme,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = DesignTokens.AppTypography,

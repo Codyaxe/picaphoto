@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import com.picaphoto.R
 import com.picaphoto.ui.design.DesignTokens
+import com.picaphoto.ui.design.PicaphotoTheme
 import kotlinx.coroutines.delay
 
 /**
@@ -42,7 +43,7 @@ object MockupCompanionSkin : CompanionSkin {
         mouthOpen: Float,
         modifier: Modifier,
     ) {
-        val isDark = isSystemInDarkTheme()
+        val isDark = PicaphotoTheme.isDarkTheme
         val cd = stringResource(R.string.companion_avatar_cd)
 
         val infinite = rememberInfiniteTransition(label = "companion_idle")

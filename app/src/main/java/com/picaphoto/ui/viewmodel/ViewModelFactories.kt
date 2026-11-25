@@ -21,11 +21,12 @@ class AppViewModelFactory(
 class PhotoViewerViewModelFactory(
     private val photoId: Long,
     private val container: AppContainer,
+    private val scopedPhotoIds: List<Long>? = null,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(PhotoViewerViewModel::class.java)) {
-            return PhotoViewerViewModel(photoId, container) as T
+            return PhotoViewerViewModel(photoId, container, scopedPhotoIds) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }

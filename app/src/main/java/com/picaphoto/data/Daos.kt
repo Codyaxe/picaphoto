@@ -88,6 +88,9 @@ interface PhotoDao {
     @Query("DELETE FROM photo WHERE mediaStoreId IN (:mediaStoreIds)")
     suspend fun deleteByMediaStoreIds(mediaStoreIds: List<Long>)
 
+    @Query("UPDATE photo SET folderName = :folderName WHERE mediaStoreId = :mediaStoreId AND (folderName IS NULL OR folderName = '')")
+    suspend fun backfillFolderName(mediaStoreId: Long, folderName: String?)
+
     @Query("DELETE FROM photo")
     suspend fun deleteAll()
 }
@@ -152,7 +155,15 @@ interface FaceDao {
                 WHERE f2.groupId = fg.id
                 ORDER BY p.dateTaken DESC
                 LIMIT 1
-            ) AS samplePhotoUri
+            ) AS samplePhotoUri,
+            (
+                SELECT f2.bbox
+                FROM face f2
+                INNER JOIN photo p ON p.id = f2.photoId
+                WHERE f2.groupId = fg.id
+                ORDER BY p.dateTaken DESC
+                LIMIT 1
+            ) AS sampleFaceBbox
         FROM face_group fg
         LEFT JOIN face f ON f.groupId = fg.id
         GROUP BY fg.id
@@ -172,6 +183,17 @@ interface FaceDao {
         """,
     )
     suspend fun getFacesInGroup(groupId: Long): List<FaceWithPhotoRow>
+
+    @Query(
+        """
+        SELECT f.id AS faceId, f.photoId AS photoId, p.uri AS photoUri, f.bbox AS bbox, f.groupId AS groupId
+        FROM face f
+        INNER JOIN photo p ON p.id = f.photoId
+        WHERE f.groupId = :groupId
+        ORDER BY p.dateTaken DESC
+        """,
+    )
+    fun observeFacesInGroup(groupId: Long): Flow<List<FaceWithPhotoRow>>
 
     @Query("UPDATE face SET groupId = :groupId WHERE id = :faceId")
     suspend fun updateFaceGroup(faceId: Long, groupId: Long?)

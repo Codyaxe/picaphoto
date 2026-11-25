@@ -54,7 +54,7 @@ fun IndexingScreen(
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val pageColor = if (isSystemInDarkTheme()) {
+    val pageColor = if (PicaphotoTheme.isDarkTheme) {
         MaterialTheme.colorScheme.background
     } else {
         DesignTokens.LightColors.pureWhite

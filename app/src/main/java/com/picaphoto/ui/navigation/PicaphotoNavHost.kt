@@ -74,6 +74,7 @@ import com.picaphoto.ui.screens.IndexingScreen
 import com.picaphoto.ui.screens.OnboardingScreen
 import com.picaphoto.ui.screens.PeopleScreen
 import com.picaphoto.ui.screens.PermissionsDrawerScreen
+import com.picaphoto.ui.screens.PersonalSettingsScreen
 import com.picaphoto.ui.screens.PhotoViewerScreen
 import com.picaphoto.ui.screens.PhotosScreen
 import com.picaphoto.ui.screens.SearchScreen
@@ -99,6 +100,7 @@ object Routes {
     const val INDEXING = "indexing"
     const val PEOPLE = "people"
     const val SETTINGS = "settings"
+    const val PERSONAL_SETTINGS = "personal_settings"
     const val PERMISSIONS = "permissions"
     const val VIEWER = "viewer/{photoId}"
 
@@ -134,7 +136,15 @@ fun PicaphotoApp(
     var chatOriginRoute by rememberSaveable { mutableStateOf<String?>(null) }
     var returningFromAiChatToDrawer by remember { mutableStateOf(false) }
     var micBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+    var activeViewerPhotoIds by remember { mutableStateOf<List<Long>?>(null) }
+    var viewerSessionToken by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+
+    fun openPhotoViewer(photoId: Long, scopedPhotoIds: List<Long>? = null) {
+        activeViewerPhotoIds = scopedPhotoIds?.distinct()?.takeIf { it.isNotEmpty() }
+        viewerSessionToken++
+        navController.navigate(Routes.viewer(photoId))
+    }
 
     val voiceTransition = remember { Animatable(if (searchUiState.isListening) 1f else 0f) }
     LaunchedEffect(searchUiState.isListening) {
@@ -354,7 +364,10 @@ fun PicaphotoApp(
                     onEditTranscript = searchViewModel::onEditTranscript,
                     onDismissTranscript = searchViewModel::onDismissTranscript,
                     onPhotoClick = { photoId ->
-                        navController.navigate(Routes.viewer(photoId))
+                        openPhotoViewer(photoId, scopedPhotoIds = null)
+                    },
+                    onPhotoClickInCollection = { photoId, scopedIds ->
+                        openPhotoViewer(photoId, scopedPhotoIds = scopedIds)
                     },
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onOpenPeople = { navController.navigate(Routes.PEOPLE) },
@@ -421,7 +434,10 @@ fun PicaphotoApp(
                     onMovePhotosToAlbum = photosViewModel::movePhotosToAlbum,
                     onDeletePhotos = photosViewModel::deletePhotos,
                     onPhotoClick = { photoId ->
-                        navController.navigate(Routes.viewer(photoId))
+                        openPhotoViewer(photoId, scopedPhotoIds = null)
+                    },
+                    onPhotoClickInCollection = { photoId, scopedIds ->
+                        openPhotoViewer(photoId, scopedPhotoIds = scopedIds)
                     },
                     onBack = {
                         homeRevealToken++
@@ -451,7 +467,7 @@ fun PicaphotoApp(
                         }
                     },
                     onLastPhotoClick = { photoId ->
-                        navController.navigate(Routes.viewer(photoId))
+                        openPhotoViewer(photoId, scopedPhotoIds = null)
                     },
                     onBack = { navigateTopTab(Routes.SEARCH) },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
@@ -490,6 +506,11 @@ fun PicaphotoApp(
                 val uiState by peopleViewModel.state.collectAsStateWithLifecycle()
                 PeopleScreen(
                     state = uiState,
+                    onOpenGroup = peopleViewModel::openPersonGroup,
+                    onCloseGroup = peopleViewModel::closePersonGroup,
+                    onPhotoClick = { photoId, scopedIds ->
+                        openPhotoViewer(photoId, scopedPhotoIds = scopedIds)
+                    },
                     onRenameGroup = peopleViewModel::renameGroup,
                     onMergeGroups = peopleViewModel::mergeGroups,
                     onOpenSplit = peopleViewModel::openSplitDialog,
@@ -529,6 +550,7 @@ fun PicaphotoApp(
                     onCompanionVoiceChanged = settingsViewModel::setCompanionVoiceEnabled,
                     onReindexClick = settingsViewModel::triggerReindex,
                     onDeleteAllData = settingsViewModel::deleteAllLocalData,
+                    onOpenPersonal = { navController.navigate(Routes.PERSONAL_SETTINGS) },
                     onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     onOpenIndexing = { navController.navigate(Routes.INDEXING) },
                     onToggleDebugPanel = settingsViewModel::toggleDebugPanel,
@@ -538,6 +560,24 @@ fun PicaphotoApp(
                         }
                         navController.popBackStack()
                     },
+                )
+            }
+
+            composable(
+                route = Routes.PERSONAL_SETTINGS,
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None },
+            ) {
+                val uiState by settingsViewModel.state.collectAsStateWithLifecycle()
+                PersonalSettingsScreen(
+                    state = uiState,
+                    onDisplayNameChanged = settingsViewModel::setUserDisplayName,
+                    onThemeModeChanged = settingsViewModel::setThemeMode,
+                    onCompanionVoiceChanged = settingsViewModel::setCompanionVoiceEnabled,
+                    onAutoSendVoiceChanged = settingsViewModel::setAutoSendVoice,
+                    onBack = { navController.popBackStack() },
                 )
             }
 
@@ -568,9 +608,10 @@ fun PicaphotoApp(
                 arguments = listOf(navArgument("photoId") { type = NavType.LongType }),
             ) { entry ->
                 val photoId = entry.arguments?.getLong("photoId") ?: -1L
+                val scopedIdsSnapshot = remember(entry.id) { activeViewerPhotoIds }
                 val viewerVm: PhotoViewerViewModel = viewModel(
-                    key = "viewer_$photoId",
-                    factory = PhotoViewerViewModelFactory(photoId, container),
+                    key = "viewer_${photoId}_${viewerSessionToken}",
+                    factory = PhotoViewerViewModelFactory(photoId, container, scopedIdsSnapshot),
                 )
                 val detail by viewerVm.detail.collectAsStateWithLifecycle()
                 val hasLoc by viewerVm.hasLocationPermission.collectAsStateWithLifecycle()

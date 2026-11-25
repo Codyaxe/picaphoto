@@ -109,6 +109,7 @@ fun PhotosScreen(
     onMovePhotosToAlbum: (Collection<Long>, AlbumSummary) -> Unit = { _, _ -> },
     onDeletePhotos: (Collection<Long>) -> Unit = {},
     onPhotoClick: (Long) -> Unit,
+    onPhotoClickInCollection: (Long, List<Long>) -> Unit = { id, _ -> onPhotoClick(id) },
     onBack: () -> Unit = {},
     closeRequestToken: Int = 0,
     fadeInFromWhiteOnOpen: Boolean = false,
@@ -128,7 +129,7 @@ fun PhotosScreen(
         state.albums.firstOrNull { it.id == id }
     }
     val isAlbumsOverview = state.category == PhotoCategoryFilter.ALBUMS
-    val pageWhiteBg = if (isSystemInDarkTheme()) {
+    val pageWhiteBg = if (PicaphotoTheme.isDarkTheme) {
         MaterialTheme.colorScheme.background
     } else {
         DesignTokens.LightColors.pureWhite
@@ -279,7 +280,11 @@ fun PhotosScreen(
                                     selectionMode = isSelectionMode,
                                     selected = photo.id in selectedPhotoIds,
                                     onClick = {
-                                        if (isSelectionMode) toggleSelectPhoto(photo.id) else onPhotoClick(photo.id)
+                                        if (isSelectionMode) {
+                                            toggleSelectPhoto(photo.id)
+                                        } else {
+                                            onPhotoClickInCollection(photo.id, visiblePhotoIds)
+                                        }
                                     },
                                     onLongClick = { toggleSelectPhoto(photo.id) },
                                 )
@@ -400,7 +405,11 @@ fun PhotosScreen(
                                     selectionMode = isSelectionMode,
                                     selected = photo.id in selectedPhotoIds,
                                     onClick = {
-                                        if (isSelectionMode) toggleSelectPhoto(photo.id) else onPhotoClick(photo.id)
+                                        if (isSelectionMode) {
+                                            toggleSelectPhoto(photo.id)
+                                        } else {
+                                            onPhotoClickInCollection(photo.id, visiblePhotoIds)
+                                        }
                                     },
                                     onLongClick = { toggleSelectPhoto(photo.id) },
                                 )
@@ -818,7 +827,7 @@ private fun AlbumNameDialog(
     onConfirm: (String) -> Unit,
 ) {
     var text by remember(initialName) { mutableStateOf(initialName) }
-    val dialogWhiteBg = if (isSystemInDarkTheme()) {
+    val dialogWhiteBg = if (PicaphotoTheme.isDarkTheme) {
         MaterialTheme.colorScheme.background
     } else {
         DesignTokens.LightColors.pureWhite
@@ -860,7 +869,7 @@ private fun MoveToAlbumDialog(
     onCreateNewAlbum: () -> Unit,
     onSelectAlbum: (AlbumSummary) -> Unit,
 ) {
-    val dialogWhiteBg = if (isSystemInDarkTheme()) {
+    val dialogWhiteBg = if (PicaphotoTheme.isDarkTheme) {
         MaterialTheme.colorScheme.background
     } else {
         DesignTokens.LightColors.pureWhite

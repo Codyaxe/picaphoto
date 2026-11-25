@@ -190,7 +190,7 @@ fun PermissionsDrawerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pageColor = if (isSystemInDarkTheme()) {
+    val pageColor = if (PicaphotoTheme.isDarkTheme) {
         MaterialTheme.colorScheme.background
     } else {
         DesignTokens.LightColors.pureWhite
@@ -379,7 +379,7 @@ private fun PermissionExplanationCard(
     onAction: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    val cardColor = if (isSystemInDarkTheme()) {
+    val cardColor = if (PicaphotoTheme.isDarkTheme) {
         MaterialTheme.colorScheme.surfaceVariant
     } else {
         DesignTokens.LightColors.pureWhite

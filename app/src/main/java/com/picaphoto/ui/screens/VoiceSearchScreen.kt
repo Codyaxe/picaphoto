@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -199,36 +202,78 @@ fun VoiceSearchScreen(
             }
         }
 
-        // Bottom "× Cancel" pill without harsh dark-backdrop shadow
-        Box(
+        // Bottom action pills: "Send" (when speech detected) + "× Cancel"
+        Row(
             modifier = Modifier
                 .padding(bottom = 52.dp)
-                .width(204.dp)
-                .height(56.dp)
-                .clip(RoundedCornerShape(DesignTokens.Radii.cta))
-                .background(PicaphotoTheme.extendedColors.buttonBrush)
-                .border(
-                    width = DesignTokens.ComponentSize.borderThin,
-                    color = DesignTokens.LightColors.strokeLight,
-                    shape = RoundedCornerShape(DesignTokens.Radii.cta),
-                )
-                .clickable(onClick = onCancel),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+            Box(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .width(if (!partialTranscript.isNullOrBlank()) 148.dp else 204.dp)
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(DesignTokens.Radii.cta))
+                    .background(DesignTokens.DarkColors.surfaceVariant)
+                    .border(
+                        width = DesignTokens.ComponentSize.borderThin,
+                        color = DesignTokens.LightColors.strokeLight,
+                        shape = RoundedCornerShape(DesignTokens.Radii.cta),
+                    )
+                    .clickable(onClick = onCancel),
+                contentAlignment = Alignment.Center,
             ) {
-                Image(
-                    painter = painterResource(id = AppIcons.Drawables.CancelX),
-                    contentDescription = null,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = stringResource(R.string.action_cancel),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = DesignTokens.LightColors.pureWhite,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                ) {
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.CancelX),
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DesignTokens.LightColors.pureWhite,
+                    )
+                }
+            }
+
+            if (!partialTranscript.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .width(148.dp)
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(DesignTokens.Radii.cta))
+                        .background(DesignTokens.LightColors.primary)
+                        .border(
+                            width = DesignTokens.ComponentSize.borderThin,
+                            color = DesignTokens.LightColors.strokeLight,
+                            shape = RoundedCornerShape(DesignTokens.Radii.cta),
+                        )
+                        .clickable(onClick = onStopAndSearch),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = null,
+                            tint = DesignTokens.LightColors.pureWhite,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.action_send),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DesignTokens.LightColors.pureWhite,
+                        )
+                    }
+                }
             }
         }
     }

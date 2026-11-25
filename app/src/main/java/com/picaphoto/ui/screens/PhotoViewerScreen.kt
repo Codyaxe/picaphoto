@@ -1,8 +1,13 @@
 package com.picaphoto.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,11 +31,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,11 +45,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.picaphoto.R
@@ -53,6 +65,7 @@ import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 
 /**
  * Implements Figma "Photo View" (node 44:1669) with prev/next arrows, Share, Info sheet, and Delete.
@@ -123,7 +136,12 @@ fun PhotoViewerScreen(
             return@Column
         }
 
-        // Photo stage with back button and prev/next pill chevrons
+        // Photo stage with pinch-to-zoom, double-tap zoom, pan, back button, and prev/next chevrons
+        var scale by remember(detail.id) { mutableFloatStateOf(1f) }
+        var offset by remember(detail.id) { mutableStateOf(Offset.Zero) }
+        var stageSize by remember { mutableStateOf(IntSize.Zero) }
+        val isZoomed = scale > 1.05f
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -153,27 +171,102 @@ fun PhotoViewerScreen(
                     .fillMaxWidth()
                     .height(DesignTokens.ComponentSize.photoStageHeight)
                     .clip(RoundedCornerShape(DesignTokens.Radii.viewerPhoto))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .onSizeChanged { stageSize = it }
+                    .pointerInput(detail.id) {
+                        detectTapGestures(
+                            onDoubleTap = { tapPos ->
+                                if (scale > 1.05f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    val targetScale = 2.5f
+                                    val centerX = stageSize.width / 2f
+                                    val centerY = stageSize.height / 2f
+                                    val maxX = ((stageSize.width * (targetScale - 1f)) / 2f).coerceAtLeast(0f)
+                                    val maxY = ((stageSize.height * (targetScale - 1f)) / 2f).coerceAtLeast(0f)
+                                    val dx = ((centerX - tapPos.x) * (targetScale - 1f)).coerceIn(-maxX, maxX)
+                                    val dy = ((centerY - tapPos.y) * (targetScale - 1f)).coerceIn(-maxY, maxY)
+                                    scale = targetScale
+                                    offset = Offset(dx, dy)
+                                }
+                            },
+                        )
+                    }
+                    .pointerInput(detail.id) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val newScale = (scale * zoom).coerceIn(1f, 5f)
+                            if (newScale <= 1.01f) {
+                                scale = 1f
+                                offset = Offset.Zero
+                            } else {
+                                val maxX = ((stageSize.width * (newScale - 1f)) / 2f).coerceAtLeast(0f)
+                                val maxY = ((stageSize.height * (newScale - 1f)) / 2f).coerceAtLeast(0f)
+                                val nextX = (offset.x + pan.x).coerceIn(-maxX, maxX)
+                                val nextY = (offset.y + pan.y).coerceIn(-maxY, maxY)
+                                scale = newScale
+                                offset = Offset(nextX, nextY)
+                            }
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
+                val photoModifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    }
                 if (detail.uri.isNotBlank()) {
                     AsyncImage(
                         model = detail.uri,
                         contentDescription = stringResource(R.string.viewer_title),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                        modifier = photoModifier,
                     )
                 } else {
                     Image(
                         painter = painterResource(id = AppIcons.Drawables.SampleLakeDusk),
                         contentDescription = stringResource(R.string.viewer_title),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                        modifier = photoModifier,
                     )
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isZoomed,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = DesignTokens.Spacing.md),
+                ) {
+                    Surface(
+                        shape = DesignTokens.PillShape,
+                        color = DesignTokens.LightColors.pureBlack.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .clip(DesignTokens.PillShape)
+                            .clickable {
+                                scale = 1f
+                                offset = Offset.Zero
+                            },
+                    ) {
+                        Text(
+                            text = "${String.format(Locale.US, "%.1f", scale)}× • ${stringResource(R.string.viewer_zoom_reset)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DesignTokens.LightColors.pureWhite,
+                            modifier = Modifier.padding(
+                                horizontal = DesignTokens.Spacing.md,
+                                vertical = DesignTokens.Spacing.xs,
+                            ),
+                        )
+                    }
                 }
             }
 
-            if (hasPrev) {
+            if (hasPrev && !isZoomed) {
                 Image(
                     painter = painterResource(id = AppIcons.Drawables.ChevronRightPill),
                     contentDescription = stringResource(R.string.viewer_prev_cd),
@@ -185,7 +278,7 @@ fun PhotoViewerScreen(
                 )
             }
 
-            if (hasNext) {
+            if (hasNext && !isZoomed) {
                 Image(
                     painter = painterResource(id = AppIcons.Drawables.ChevronRightPill),
                     contentDescription = stringResource(R.string.viewer_next_cd),

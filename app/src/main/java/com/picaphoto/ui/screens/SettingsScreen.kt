@@ -4,24 +4,33 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,12 +44,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.picaphoto.BuildConfig
 import com.picaphoto.R
+import com.picaphoto.data.AppThemeMode
 import com.picaphoto.ui.components.PicaCategoryDrawerSheet
 import com.picaphoto.ui.components.PicaGradientSwitch
 import com.picaphoto.ui.components.PicaPillActionButton
@@ -65,6 +78,7 @@ fun SettingsScreen(
     onCompanionVoiceChanged: (Boolean) -> Unit,
     onReindexClick: () -> Unit,
     onDeleteAllData: () -> Unit,
+    onOpenPersonal: () -> Unit = {},
     onOpenPermissions: () -> Unit,
     onOpenIndexing: () -> Unit = {},
     onToggleDebugPanel: () -> Unit,
@@ -73,10 +87,21 @@ fun SettingsScreen(
 ) {
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var showAboutSheet by remember { mutableStateOf(false) }
-    val whiteSurface = if (isSystemInDarkTheme()) {
+    val whiteSurface = if (PicaphotoTheme.isDarkTheme) {
         MaterialTheme.colorScheme.background
     } else {
         DesignTokens.LightColors.pureWhite
+    }
+
+    val themeLabel = when (state.settings.themeMode) {
+        AppThemeMode.SYSTEM -> stringResource(R.string.personal_theme_system)
+        AppThemeMode.LIGHT -> stringResource(R.string.personal_theme_light)
+        AppThemeMode.DARK -> stringResource(R.string.personal_theme_dark)
+    }
+    val personalSubtitle = if (state.settings.userDisplayName.isNotBlank()) {
+        "${state.settings.userDisplayName} • $themeLabel"
+    } else {
+        stringResource(R.string.settings_personal_desc)
     }
 
     val lastUpdatedText = if (state.lastScanAt > 0L) {
@@ -124,6 +149,15 @@ fun SettingsScreen(
                     text = "${stringResource(R.string.settings_demo_banner_title)} — ${stringResource(R.string.settings_demo_banner_body)}",
                 )
             }
+
+            SettingsDrawerVectorNavRow(
+                icon = Icons.Rounded.Person,
+                title = stringResource(R.string.settings_personal),
+                subtitle = personalSubtitle,
+                onClick = onOpenPersonal,
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             SettingsDrawerToggleRow(
                 iconRes = AppIcons.Drawables.SettingsOffline,
@@ -382,6 +416,286 @@ private fun SettingsDrawerNavRow(
                 .size(width = 11.dp, height = 8.dp)
                 .rotate(90f),
         )
+    }
+}
+
+@Composable
+private fun SettingsDrawerVectorNavRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(DesignTokens.Radii.sm))
+            .clickable(onClick = onClick)
+            .padding(vertical = DesignTokens.Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(DesignTokens.IconSize.md)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Image(
+            painter = painterResource(id = AppIcons.Drawables.ChevronRightAccent),
+            contentDescription = null,
+            modifier = Modifier
+                .size(width = 11.dp, height = 8.dp)
+                .rotate(90f),
+        )
+    }
+}
+
+/**
+ * Full-page Settings child screen for Personal Settings: display name, theme mode,
+ * companion voice, and voice auto-send preferences.
+ */
+@Composable
+fun PersonalSettingsScreen(
+    state: SettingsUiState,
+    onDisplayNameChanged: (String) -> Unit,
+    onThemeModeChanged: (AppThemeMode) -> Unit,
+    onCompanionVoiceChanged: (Boolean) -> Unit,
+    onAutoSendVoiceChanged: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pageColor = if (PicaphotoTheme.isDarkTheme) {
+        MaterialTheme.colorScheme.background
+    } else {
+        DesignTokens.LightColors.pureWhite
+    }
+
+    var nameInput by remember(state.settings.userDisplayName) {
+        mutableStateOf(state.settings.userDisplayName)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(pageColor)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = DesignTokens.Spacing.s20, vertical = DesignTokens.Spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg),
+        ) {
+            Image(
+                painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                contentDescription = stringResource(R.string.action_back),
+                modifier = Modifier
+                    .size(width = 22.dp, height = 22.dp)
+                    .clickable(onClick = onBack),
+            )
+            Text(
+                text = stringResource(R.string.personal_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = DesignTokens.Spacing.s20)
+                .padding(bottom = DesignTokens.Spacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.lg),
+        ) {
+            // Profile Section
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(DesignTokens.Radii.md),
+                color = pageColor,
+                border = BorderStroke(
+                    DesignTokens.ComponentSize.borderThin,
+                    MaterialTheme.colorScheme.outlineVariant,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(DesignTokens.Spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                ) {
+                    Text(
+                        text = stringResource(R.string.personal_profile_section),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { updated ->
+                            nameInput = updated
+                            onDisplayNameChanged(updated)
+                        },
+                        label = { Text(text = stringResource(R.string.personal_display_name)) },
+                        placeholder = { Text(text = stringResource(R.string.personal_display_name_hint)) },
+                        singleLine = true,
+                        trailingIcon = if (nameInput.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = {
+                                        nameInput = ""
+                                        onDisplayNameChanged("")
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Close,
+                                        contentDescription = stringResource(R.string.action_clear),
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = stringResource(R.string.personal_display_name_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // Appearance Section
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(DesignTokens.Radii.md),
+                color = pageColor,
+                border = BorderStroke(
+                    DesignTokens.ComponentSize.borderThin,
+                    MaterialTheme.colorScheme.outlineVariant,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(DesignTokens.Spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+                ) {
+                    Text(
+                        text = stringResource(R.string.personal_appearance_section),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(R.string.personal_theme_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                    ) {
+                        val themeOptions = listOf(
+                            AppThemeMode.SYSTEM to stringResource(R.string.personal_theme_system),
+                            AppThemeMode.LIGHT to stringResource(R.string.personal_theme_light),
+                            AppThemeMode.DARK to stringResource(R.string.personal_theme_dark),
+                        )
+                        themeOptions.forEach { (mode, label) ->
+                            val selected = state.settings.themeMode == mode
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(DesignTokens.PillShape)
+                                    .clickable { onThemeModeChanged(mode) },
+                                shape = DesignTokens.PillShape,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = DesignTokens.Spacing.s10),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Companion & Voice Section
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(DesignTokens.Radii.md),
+                color = pageColor,
+                border = BorderStroke(
+                    DesignTokens.ComponentSize.borderThin,
+                    MaterialTheme.colorScheme.outlineVariant,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(DesignTokens.Spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm),
+                ) {
+                    Text(
+                        text = stringResource(R.string.personal_voice_section),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    SettingsPreferenceToggleRow(
+                        title = stringResource(R.string.settings_voice_enabled),
+                        subtitle = stringResource(R.string.settings_voice_enabled_desc),
+                        checked = state.settings.companionVoiceEnabled,
+                        onCheckedChange = onCompanionVoiceChanged,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    SettingsPreferenceToggleRow(
+                        title = stringResource(R.string.personal_voice_auto_send),
+                        subtitle = stringResource(R.string.personal_voice_auto_send_desc),
+                        checked = state.settings.autoSendVoice,
+                        onCheckedChange = onAutoSendVoiceChanged,
+                    )
+                }
+            }
+        }
     }
 }
 

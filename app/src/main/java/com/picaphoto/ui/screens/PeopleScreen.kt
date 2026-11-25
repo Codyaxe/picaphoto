@@ -1,7 +1,15 @@
 package com.picaphoto.ui.screens
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -31,17 +40,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -56,10 +68,15 @@ import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
 import com.picaphoto.ui.viewmodel.PeopleUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun PeopleScreen(
     state: PeopleUiState,
+    onOpenGroup: (Long) -> Unit = {},
+    onCloseGroup: () -> Unit = {},
+    onPhotoClick: (photoId: Long, scopedPhotoIds: List<Long>) -> Unit = { _, _ -> },
     onRenameGroup: (Long, String) -> Unit,
     onMergeGroups: (sourceId: Long, targetId: Long) -> Unit,
     onOpenSplit: (FaceGroupSummary) -> Unit,
@@ -78,6 +95,11 @@ fun PeopleScreen(
     var mergingSource by remember { mutableStateOf<FaceGroupSummary?>(null) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
 
+    val activePerson = state.selectedPersonGroup
+    BackHandler(enabled = activePerson != null) {
+        onCloseGroup()
+    }
+
     PicaCategoryDrawerSheet(
         onAiSearchPillClick = onAiSearchPillClick,
         onSettingsClick = onSettingsClick,
@@ -87,77 +109,94 @@ fun PeopleScreen(
         onConsumedWhiteEntry = onConsumedWhiteEntry,
         modifier = modifier,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-        ) {
-            Text(
-                text = stringResource(R.string.people_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            if (state.groups.isNotEmpty()) {
-                IconButton(
-                    onClick = { confirmDeleteAll = true },
-                    modifier = Modifier.size(DesignTokens.IconSize.md),
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Delete,
-                        contentDescription = stringResource(R.string.people_delete_all),
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(DesignTokens.IconSize.organizer),
-                    )
-                }
-            }
-        }
-
-        StatusBanner(
-            icon = AppIcons.Info,
-            text = stringResource(R.string.people_disclaimer),
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = DesignTokens.Spacing.s15),
-        )
-
-        if (state.groups.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                EmptyStateCard(
-                    icon = AppIcons.People,
-                    title = stringResource(R.string.people_empty_title),
-                    body = stringResource(R.string.people_empty_body),
-                )
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
-                contentPadding = PaddingValues(
-                    start = DesignTokens.Spacing.s15,
-                    end = DesignTokens.Spacing.s15,
-                    bottom = DesignTokens.Spacing.lg,
-                ),
+        if (activePerson != null) {
+            PersonDetailContent(
+                group = activePerson,
+                faces = state.selectedPersonFaces,
+                canMerge = state.groups.size > 1,
+                onBack = onCloseGroup,
+                onRename = { renamingGroup = activePerson },
+                onMerge = { mergingSource = activePerson },
+                onSplit = { onOpenSplit(activePerson) },
+                onPhotoClick = onPhotoClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
             ) {
-                items(state.groups, key = { it.id }) { group ->
-                    FaceGroupTile(
-                        group = group,
-                        canMerge = state.groups.size > 1,
-                        onRename = { renamingGroup = group },
-                        onMerge = { mergingSource = group },
-                        onSplit = { onOpenSplit(group) },
+                Text(
+                    text = stringResource(R.string.people_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.groups.isNotEmpty()) {
+                    IconButton(
+                        onClick = { confirmDeleteAll = true },
+                        modifier = Modifier.size(DesignTokens.IconSize.md),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Delete,
+                            contentDescription = stringResource(R.string.people_delete_all),
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(DesignTokens.IconSize.organizer),
+                        )
+                    }
+                }
+            }
+
+            StatusBanner(
+                icon = AppIcons.Info,
+                text = stringResource(R.string.people_disclaimer),
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = DesignTokens.Spacing.s15),
+            )
+
+            if (state.groups.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EmptyStateCard(
+                        icon = AppIcons.People,
+                        title = stringResource(R.string.people_empty_title),
+                        body = stringResource(R.string.people_empty_body),
                     )
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                    contentPadding = PaddingValues(
+                        start = DesignTokens.Spacing.s15,
+                        end = DesignTokens.Spacing.s15,
+                        bottom = DesignTokens.Spacing.lg,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    items(state.groups, key = { it.id }) { group ->
+                        FaceGroupTile(
+                            group = group,
+                            canMerge = state.groups.size > 1,
+                            onClick = { onOpenGroup(group.id) },
+                            onRename = { renamingGroup = group },
+                            onMerge = { mergingSource = group },
+                            onSplit = { onOpenSplit(group) },
+                        )
+                    }
                 }
             }
         }
@@ -223,47 +262,298 @@ fun PeopleScreen(
 }
 
 @Composable
+private fun PersonDetailContent(
+    group: FaceGroupSummary,
+    faces: List<FaceItem>,
+    canMerge: Boolean,
+    onBack: () -> Unit,
+    onRename: () -> Unit,
+    onMerge: () -> Unit,
+    onSplit: () -> Unit,
+    onPhotoClick: (photoId: Long, scopedPhotoIds: List<Long>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = group.name ?: stringResource(R.string.viewer_unnamed_person, group.id)
+    val uniquePhotos = remember(faces) { faces.distinctBy { it.photoId } }
+    val scopedPhotoIds = remember(uniquePhotos) { uniquePhotos.map { it.photoId } }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+        ) {
+            Image(
+                painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                contentDescription = stringResource(R.string.action_back),
+                modifier = Modifier
+                    .size(width = 20.dp, height = 20.dp)
+                    .clickable(onClick = onBack),
+            )
+            CroppedFaceCircle(
+                photoUri = group.samplePhotoUri,
+                bbox = group.sampleFaceBbox,
+                contentDescription = label,
+                modifier = Modifier.size(44.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.people_appearances_count, faces.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs)) {
+                FaceActionPillButton(
+                    icon = AppIcons.Edit,
+                    contentDescription = stringResource(R.string.people_rename),
+                    onClick = onRename,
+                )
+                if (canMerge) {
+                    FaceActionPillButton(
+                        icon = AppIcons.Merge,
+                        contentDescription = stringResource(R.string.people_merge),
+                        onClick = onMerge,
+                    )
+                }
+                if (faces.size > 1) {
+                    FaceActionPillButton(
+                        icon = AppIcons.Split,
+                        contentDescription = stringResource(R.string.people_split),
+                        onClick = onSplit,
+                    )
+                }
+            }
+        }
+
+        if (faces.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.people_faces_section),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = DesignTokens.Spacing.s15),
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = DesignTokens.Spacing.s15),
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(faces, key = { it.faceId }) { face ->
+                    CroppedFaceCircle(
+                        photoUri = face.photoUri,
+                        bbox = face.bbox,
+                        contentDescription = label,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clickable { onPhotoClick(face.photoId, scopedPhotoIds) },
+                    )
+                }
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.people_photos_section),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = DesignTokens.Spacing.s15),
+        )
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+            contentPadding = PaddingValues(
+                start = DesignTokens.Spacing.s15,
+                end = DesignTokens.Spacing.s15,
+                bottom = DesignTokens.Spacing.lg,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            items(uniquePhotos, key = { it.photoId }) { face ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(DesignTokens.Radii.sm))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { onPhotoClick(face.photoId, scopedPhotoIds) },
+                ) {
+                    AsyncImage(
+                        model = face.photoUri,
+                        contentDescription = label,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FaceGroupTile(
     group: FaceGroupSummary,
     canMerge: Boolean,
+    onClick: () -> Unit,
     onRename: () -> Unit,
     onMerge: () -> Unit,
     onSplit: () -> Unit,
 ) {
     val label = group.name ?: stringResource(R.string.viewer_unnamed_person, group.id)
 
-    Box(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(DesignTokens.Radii.sm))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onRename),
+            .aspectRatio(0.92f)
+            .clip(RoundedCornerShape(DesignTokens.Radii.md))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(DesignTokens.Radii.md),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(
+            width = DesignTokens.ComponentSize.borderThin,
+            color = MaterialTheme.colorScheme.outlineVariant,
+        ),
     ) {
-        if (!group.samplePhotoUri.isNullOrBlank()) {
-            AsyncImage(
-                model = group.samplePhotoUri,
-                contentDescription = label,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Box(
+        Box(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(DesignTokens.Spacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
+            ) {
+                FaceActionPillButton(
+                    icon = AppIcons.Edit,
+                    contentDescription = stringResource(R.string.people_rename),
+                    onClick = onRename,
+                )
+                if (canMerge) {
+                    FaceActionPillButton(
+                        icon = AppIcons.Merge,
+                        contentDescription = stringResource(R.string.people_merge),
+                        onClick = onMerge,
+                    )
+                }
+                if (group.photoCount > 1) {
+                    FaceActionPillButton(
+                        icon = AppIcons.Split,
+                        contentDescription = stringResource(R.string.people_split),
+                        onClick = onSplit,
+                    )
+                }
+            }
+
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.90f),
-                            ),
-                        ),
+                    .padding(
+                        start = DesignTokens.Spacing.md,
+                        end = DesignTokens.Spacing.md,
+                        top = DesignTokens.Spacing.xxl,
+                        bottom = DesignTokens.Spacing.md,
                     ),
-            )
-        } else {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm, Alignment.CenterVertically),
             ) {
+                CroppedFaceCircle(
+                    photoUri = group.samplePhotoUri,
+                    bbox = group.sampleFaceBbox,
+                    contentDescription = label,
+                    modifier = Modifier.size(92.dp),
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = stringResource(R.string.people_face_count, group.photoCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Circular AI face portrait that crops directly around the detected face bounding box
+ * (stored in the 512px reference space used during indexing) so every face tile pinpoints
+ * the actual face rather than showing an uncropped photo center.
+ */
+@Composable
+private fun CroppedFaceCircle(
+    photoUri: String?,
+    bbox: String?,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val croppedFace by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = photoUri,
+        key2 = bbox,
+    ) {
+        value = if (!photoUri.isNullOrBlank() && !bbox.isNullOrBlank()) {
+            loadCroppedFaceBitmap(context, photoUri, bbox)
+        } else {
+            null
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+            .border(
+                width = 2.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
+                shape = CircleShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        val faceBmp = croppedFace
+        when {
+            faceBmp != null -> {
+                Image(
+                    bitmap = faceBmp,
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            !photoUri.isNullOrBlank() -> {
+                AsyncImage(
+                    model = photoUri,
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            else -> {
                 Icon(
                     imageVector = AppIcons.Face,
                     contentDescription = null,
@@ -272,53 +562,99 @@ private fun FaceGroupTile(
                 )
             }
         }
+    }
+}
 
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(DesignTokens.Spacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xs),
-        ) {
-            FaceActionPillButton(
-                icon = AppIcons.Edit,
-                contentDescription = stringResource(R.string.people_rename),
-                onClick = onRename,
+private suspend fun loadCroppedFaceBitmap(
+    context: Context,
+    photoUri: String,
+    bbox: String,
+): ImageBitmap? = withContext(Dispatchers.IO) {
+    val parts = bbox.split(",").mapNotNull { it.trim().toFloatOrNull() }
+    if (parts.size != 4) return@withContext null
+    val uri = runCatching { Uri.parse(photoUri) }.getOrNull() ?: return@withContext null
+
+    // Indexing runs ML Kit face detection on a maxDimension=512 decoded bitmap.
+    // Decode at up to 1024px for sharper portraits and map the 512-space bbox proportionally.
+    val decoded = runCatching {
+        var refWidth = 0
+        var refHeight = 0
+        val source = ImageDecoder.createSource(context.contentResolver, uri)
+        val bmp = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.isMutableRequired = false
+            val origW = info.size.width
+            val origH = info.size.height
+            val longest = maxOf(origW, origH)
+            val indexScale = if (longest > 512) 512f / longest.toFloat() else 1f
+            refWidth = (origW * indexScale).toInt().coerceAtLeast(1)
+            refHeight = (origH * indexScale).toInt().coerceAtLeast(1)
+
+            val displayScale = if (longest > 1024) 1024f / longest.toFloat() else 1f
+            decoder.setTargetSize(
+                (origW * displayScale).toInt().coerceAtLeast(1),
+                (origH * displayScale).toInt().coerceAtLeast(1),
             )
-            if (canMerge) {
-                FaceActionPillButton(
-                    icon = AppIcons.Merge,
-                    contentDescription = stringResource(R.string.people_merge),
-                    onClick = onMerge,
-                )
-            }
-            if (group.photoCount > 1) {
-                FaceActionPillButton(
-                    icon = AppIcons.Split,
-                    contentDescription = stringResource(R.string.people_split),
-                    onClick = onSplit,
-                )
-            }
         }
+        Triple(bmp, refWidth.coerceAtLeast(1), refHeight.coerceAtLeast(1))
+    }.getOrElse {
+        // BitmapFactory fallback
+        val bmp = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var sampleSize = 1
+            while (maxOf(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > 512) {
+                sampleSize *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, opts)
+            }
+        }.getOrNull() ?: return@withContext null
+        Triple(bmp, bmp.width.coerceAtLeast(1), bmp.height.coerceAtLeast(1))
+    }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(DesignTokens.Spacing.s15),
-            verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.people_face_count, group.photoCount),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                maxLines = 1,
-            )
+    val (sourceBitmap, refW, refH) = decoded
+    try {
+        val scaleX = sourceBitmap.width.toFloat() / refW.toFloat()
+        val scaleY = sourceBitmap.height.toFloat() / refH.toFloat()
+
+        val left = (parts[0] * scaleX).coerceIn(0f, sourceBitmap.width.toFloat())
+        val top = (parts[1] * scaleY).coerceIn(0f, sourceBitmap.height.toFloat())
+        val right = (parts[2] * scaleX).coerceIn(0f, sourceBitmap.width.toFloat())
+        val bottom = (parts[3] * scaleY).coerceIn(0f, sourceBitmap.height.toFloat())
+
+        val rawW = (right - left).coerceAtLeast(1f)
+        val rawH = (bottom - top).coerceAtLeast(1f)
+        if (rawW <= 2f || rawH <= 2f) return@withContext null
+
+        val centerX = (left + right) / 2f
+        val centerY = (top + bottom) / 2f
+        // Expand box by 1.45x into a centered square so hair/chin sit comfortably inside the circle.
+        val maxSide = minOf(sourceBitmap.width, sourceBitmap.height).toFloat()
+        val side = (maxOf(rawW, rawH) * 1.45f).coerceIn(16f, maxSide)
+        val sideInt = side.toInt().coerceIn(1, minOf(sourceBitmap.width, sourceBitmap.height))
+
+        val cropX = (centerX - sideInt / 2f)
+            .toInt()
+            .coerceIn(0, (sourceBitmap.width - sideInt).coerceAtLeast(0))
+        val cropY = (centerY - sideInt / 2f)
+            .toInt()
+            .coerceIn(0, (sourceBitmap.height - sideInt).coerceAtLeast(0))
+
+        val cropped = Bitmap.createBitmap(sourceBitmap, cropX, cropY, sideInt, sideInt)
+        cropped.asImageBitmap()
+    } catch (_: Throwable) {
+        null
+    } finally {
+        if (!sourceBitmap.isRecycled) {
+            sourceBitmap.recycle()
         }
     }
 }
@@ -435,10 +771,21 @@ private fun SplitFacesDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            text = stringResource(R.string.people_face_item, face.faceId),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
+                        ) {
+                            CroppedFaceCircle(
+                                photoUri = face.photoUri,
+                                bbox = face.bbox,
+                                contentDescription = stringResource(R.string.people_face_item, face.faceId),
+                                modifier = Modifier.size(44.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.people_face_item, face.faceId),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                         TextButton(onClick = { onSplitFace(face.faceId) }) {
                             Text(text = stringResource(R.string.people_split_action))
                         }

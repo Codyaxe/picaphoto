@@ -41,6 +41,7 @@ data class FaceGroupSummary(
     val name: String?,
     val photoCount: Int,
     val samplePhotoUri: String?,
+    val sampleFaceBbox: String? = null,
 )
 
 data class FaceItem(

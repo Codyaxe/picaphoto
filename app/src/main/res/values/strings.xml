@@ -21,6 +21,7 @@
     <string name="action_retry">Retry</string>
     <string name="action_clear">Clear</string>
     <string name="action_close">Close</string>
+    <string name="action_send">Send</string>
 
     <!-- Onboarding -->
     <string name="onboarding_title">PicaPhoto</string>
@@ -68,6 +69,7 @@
     <string name="photos_places_title">Places</string>
     <string name="photos_albums_title">All Albums</string>
     <string name="album_name_fallback">Album</string>
+    <string name="album_dcim_fallback">Camera</string>
     <string name="album_count_format">%1$s (%2$d)</string>
     <string name="album_new_tile_label">New Album</string>
     <string name="album_create_title">New Album</string>
@@ -99,6 +101,22 @@
     <string name="viewer_delete_confirm_body">This removes the photo entry from PicaPhoto’s local search index.</string>
     <string name="settings_offline_mode">Offline Mode</string>
     <string name="settings_offline_mode_desc">All processing is on your device</string>
+    <string name="settings_personal">Personal</string>
+    <string name="settings_personal_desc">Display name, appearance theme, and voice preferences</string>
+    <string name="personal_title">Personal Settings</string>
+    <string name="personal_profile_section">Profile</string>
+    <string name="personal_display_name">Your name</string>
+    <string name="personal_display_name_hint">Enter your name for Pica’s greeting</string>
+    <string name="personal_display_name_desc">Pica will use your name to personalize the Home screen greeting.</string>
+    <string name="personal_appearance_section">Appearance</string>
+    <string name="personal_theme_title">App Theme</string>
+    <string name="personal_theme_system">System</string>
+    <string name="personal_theme_light">Light</string>
+    <string name="personal_theme_dark">Dark</string>
+    <string name="personal_voice_section">Companion &amp; Voice</string>
+    <string name="personal_voice_auto_send">Auto-send after speaking</string>
+    <string name="personal_voice_auto_send_desc">Automatically sends your spoken query in Chat Mode after a brief pause.</string>
+    <string name="viewer_zoom_reset">Reset zoom</string>
     <string name="settings_photo_indexing">Photo Indexing</string>
     <string name="settings_last_updated">Last updated: %1$s</string>
     <string name="settings_privacy_permissions">Privacy &amp; Permissions</string>
@@ -221,6 +239,9 @@
     <string name="people_delete_all_title">Delete all face data?</string>
     <string name="people_delete_all_body">This removes all detected face embeddings and group names from the local database. Your photos are untouched.</string>
     <string name="people_face_item">Face #%1$d</string>
+    <string name="people_faces_section">Detected faces</string>
+    <string name="people_photos_section">Photos</string>
+    <string name="people_appearances_count">%1$d appearances</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

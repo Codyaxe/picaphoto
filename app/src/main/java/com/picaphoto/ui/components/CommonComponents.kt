@@ -58,6 +58,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -381,6 +383,12 @@ fun PicaCategoryDrawerSheet(
                 val chatMorph = launchChatProgress.value
                 val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val overlayMaxHeight = (maxHeight - statusBarTop).coerceAtLeast(1.dp)
+                val isDarkSurface = MaterialTheme.colorScheme.background == DesignTokens.DarkColors.background
+                val transitionVeilColor = if (isDarkSurface) {
+                    DesignTokens.LightColors.pureBlack
+                } else {
+                    DesignTokens.LightColors.pureWhite
+                }
                 val whiteFadeAlpha = maxOf(
                     ((chatMorph - 0.12f) / 0.88f).coerceIn(0f, 1f),
                     entryWhiteAlpha.value,
@@ -389,7 +397,7 @@ fun PicaCategoryDrawerSheet(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(DesignTokens.LightColors.pureWhite.copy(alpha = whiteFadeAlpha)),
+                            .background(transitionVeilColor.copy(alpha = whiteFadeAlpha)),
                     )
                 }
 
@@ -725,13 +733,16 @@ fun PicaSearchInputRow(
     onPressMic: () -> Unit,
     onReleaseMic: () -> Unit,
     onFieldFocusedOrTapped: (() -> Unit)? = null,
+    isChatMode: Boolean = false,
     onMicBoundsChanged: (Rect) -> Unit = {},
     onSearchFieldBoundsChanged: (Rect) -> Unit = {},
     hideSearchField: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val micCd = stringResource(R.string.search_mic_cd)
+    val sendCd = stringResource(R.string.action_send)
     val placeholder = stringResource(R.string.home_search_placeholder)
+    val showSendAction = isChatMode && query.isNotBlank()
 
     Row(
         modifier = modifier
@@ -790,8 +801,13 @@ fun PicaSearchInputRow(
                             color = MaterialTheme.colorScheme.onSurface,
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = if (isChatMode) ImeAction.Send else ImeAction.Search,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onSend = { onSubmit() },
+                            onSearch = { onSubmit() },
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -820,10 +836,10 @@ fun PicaSearchInputRow(
             }
         }
 
-        val micBg = if (micEnabled) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
+        val micBg = when {
+            showSendAction -> MaterialTheme.colorScheme.primary
+            micEnabled -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.surfaceVariant
         }
 
         Box(
@@ -832,38 +848,57 @@ fun PicaSearchInputRow(
                 .onGloballyPositioned { onMicBoundsChanged(it.boundsInRoot()) }
                 .clip(CircleShape)
                 .background(micBg)
-                .semantics { contentDescription = micCd }
-                .pointerInput(micEnabled) {
-                    if (micEnabled) {
-                        detectTapGestures(
-                            onPress = {
-                                val pressStartMs = System.currentTimeMillis()
-                                onPressMic()
-                                val released = tryAwaitRelease()
-                                val heldMs = System.currentTimeMillis() - pressStartMs
-                                // Short tap opens VoiceSearch and stays listening; hold >= 350ms acts as push-to-talk
-                                if (released && heldMs >= 350L) {
-                                    onReleaseMic()
-                                }
-                            },
-                        )
-                    }
-                },
+                .semantics { contentDescription = if (showSendAction) sendCd else micCd }
+                .then(
+                    if (showSendAction) {
+                        Modifier.clickable(onClick = onSubmit)
+                    } else {
+                        Modifier.pointerInput(micEnabled) {
+                            if (micEnabled) {
+                                detectTapGestures(
+                                    onPress = {
+                                        val pressStartMs = System.currentTimeMillis()
+                                        onPressMic()
+                                        val released = tryAwaitRelease()
+                                        val heldMs = System.currentTimeMillis() - pressStartMs
+                                        // Short tap opens VoiceSearch and stays listening; hold >= 350ms acts as push-to-talk
+                                        if (released && heldMs >= 350L) {
+                                            onReleaseMic()
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            if (micEnabled) {
-                Image(
-                    painter = painterResource(id = AppIcons.Drawables.MicWhite),
-                    contentDescription = null,
-                    modifier = Modifier.size(width = 18.dp, height = DesignTokens.IconSize.mic),
-                )
-            } else {
-                Icon(
-                    imageVector = AppIcons.MicOff,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(DesignTokens.IconSize.md),
-                )
+            AnimatedContent(
+                targetState = showSendAction,
+                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                label = "mic_or_send_icon",
+            ) { isSend ->
+                if (isSend) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = null,
+                        tint = DesignTokens.LightColors.pureWhite,
+                        modifier = Modifier.size(22.dp),
+                    )
+                } else if (micEnabled) {
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.MicWhite),
+                        contentDescription = null,
+                        modifier = Modifier.size(width = 18.dp, height = DesignTokens.IconSize.mic),
+                    )
+                } else {
+                    Icon(
+                        imageVector = AppIcons.MicOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(DesignTokens.IconSize.md),
+                    )
+                }
             }
         }
     }
@@ -1271,7 +1306,7 @@ fun PicaPhotoOrganizerOverlay(
         onDismiss()
     }
 
-    val panelBg = if (isSystemInDarkTheme()) {
+    val panelBg = if (PicaphotoTheme.isDarkTheme) {
         MaterialTheme.colorScheme.background
     } else {
         DesignTokens.LightColors.pureWhite

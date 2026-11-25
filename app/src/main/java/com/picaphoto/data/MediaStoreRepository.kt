@@ -22,6 +22,7 @@ data class DevicePhoto(
     val uri: Uri,
     val dateTakenMillis: Long,
     val mimeType: String,
+    val folderName: String? = null,
 )
 
 class MediaStoreRepository(private val context: Context) {
@@ -35,6 +36,8 @@ class MediaStoreRepository(private val context: Context) {
             MediaStore.Images.Media.DATE_TAKEN,
             MediaStore.Images.Media.DATE_ADDED,
             MediaStore.Images.Media.MIME_TYPE,
+            MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
+            MediaStore.Images.Media.RELATIVE_PATH,
         )
         val sortOrder = "${MediaStore.Images.Media.DATE_TAKEN} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC"
 
@@ -50,6 +53,8 @@ class MediaStoreRepository(private val context: Context) {
                 val dateTakenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
                 val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
                 val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE)
+                val bucketCol = cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+                val relPathCol = cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH)
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
@@ -57,6 +62,9 @@ class MediaStoreRepository(private val context: Context) {
                     val dateAddedSec = cursor.getLong(dateAddedCol)
                     val effectiveDate = if (dateTaken > 0L) dateTaken else dateAddedSec * 1000L
                     val mime = cursor.getString(mimeCol).orEmpty()
+                    val bucket = if (bucketCol >= 0) cursor.getString(bucketCol)?.trim()?.takeIf(String::isNotBlank) else null
+                    val relPath = if (relPathCol >= 0) cursor.getString(relPathCol)?.trim()?.trim('/') else null
+                    val folder = extractDcimFolderName(relPath, bucket)
                     val uri = ContentUris.withAppendedId(
                         MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                         id,
@@ -66,6 +74,7 @@ class MediaStoreRepository(private val context: Context) {
                         uri = uri,
                         dateTakenMillis = effectiveDate,
                         mimeType = mime,
+                        folderName = folder,
                     )
                 }
             }
@@ -73,6 +82,20 @@ class MediaStoreRepository(private val context: Context) {
             return@withContext emptyList()
         }
         result
+    }
+
+    private fun extractDcimFolderName(relativePath: String?, bucketName: String?): String? {
+        if (!relativePath.isNullOrBlank()) {
+            val parts = relativePath.split('/').filter { it.isNotBlank() }
+            if (parts.isNotEmpty()) {
+                val dcimIdx = parts.indexOfFirst { it.equals("DCIM", ignoreCase = true) }
+                if (dcimIdx >= 0 && dcimIdx + 1 < parts.size) {
+                    return parts[dcimIdx + 1]
+                }
+                return parts.last()
+            }
+        }
+        return bucketName
     }
 
     /**

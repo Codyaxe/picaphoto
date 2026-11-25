@@ -23,6 +23,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,9 +31,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
@@ -64,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +85,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -147,6 +154,7 @@ fun SearchScreen(
     onEditTranscript: (String) -> Unit,
     onDismissTranscript: () -> Unit,
     onPhotoClick: (Long) -> Unit,
+    onPhotoClickInCollection: (Long, List<Long>) -> Unit = { id, _ -> onPhotoClick(id) },
     onOpenSettings: () -> Unit,
     onOpenPeople: () -> Unit,
     onOpenPhotosCategory: (PhotoCategoryFilter) -> Unit,
@@ -241,7 +249,7 @@ fun SearchScreen(
                     onSetOnlyWithPlace = onSetResultOnlyWithPlace,
                     onSetSort = onSetResultSort,
                     onSetGrid = onSetResultGridColumns,
-                    onPhotoClick = onPhotoClick,
+                    onPhotoClick = onPhotoClickInCollection,
                 )
             } else {
                 HomeAndChatUnifiedContent(
@@ -264,6 +272,7 @@ fun SearchScreen(
                     onOpenPhotosCategory = onOpenPhotosCategory,
                     onOpenRecentSeeAll = onOpenRecentSeeAll,
                     onPhotoClick = onPhotoClick,
+                    onPhotoClickInCollection = onPhotoClickInCollection,
                     onRecycleBinClick = onRecycleBinClick,
                     onVaultClick = onVaultClick,
                     homeRevealToken = homeRevealToken,
@@ -275,6 +284,12 @@ fun SearchScreen(
         }
 
         val exitMorph = exitToAiPillAnim.value
+        val isDarkSurface = MaterialTheme.colorScheme.background == DesignTokens.DarkColors.background
+        val transitionVeilColor = if (isDarkSurface) {
+            DesignTokens.LightColors.pureBlack
+        } else {
+            DesignTokens.LightColors.pureWhite
+        }
         val chatWhiteAlpha = maxOf(
             aiPillWhiteAlpha.value,
             if (exitMorph > 0.005f) ((exitMorph - 0.08f) / 0.92f).coerceIn(0f, 1f) else 0f,
@@ -283,7 +298,7 @@ fun SearchScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(DesignTokens.LightColors.pureWhite.copy(alpha = chatWhiteAlpha)),
+                    .background(transitionVeilColor.copy(alpha = chatWhiteAlpha)),
             )
         }
 
@@ -446,6 +461,7 @@ private fun HomeAndChatUnifiedContent(
     onOpenPhotosCategory: (PhotoCategoryFilter) -> Unit,
     onOpenRecentSeeAll: () -> Unit,
     onPhotoClick: (Long) -> Unit,
+    onPhotoClickInCollection: (Long, List<Long>) -> Unit,
     onRecycleBinClick: () -> Unit,
     onVaultClick: () -> Unit,
     homeRevealToken: Int,
@@ -518,11 +534,24 @@ private fun HomeAndChatUnifiedContent(
     )
 
     val chatProgress = chatProgressAnim.value
-    val companionBaseHeight = lerp(216.dp, 270.dp, chatProgress)
-    val sheetTopY = companionBaseHeight * (1f - expandProgress)
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val navBarTotalBottom = DesignTokens.ComponentSize.navBarHeight +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val extraImeLift = if (state.isChatMode) (imeBottom - navBarTotalBottom).coerceAtLeast(0.dp) else 0.dp
+    val isKeyboardOpen = extraImeLift > 4.dp
 
-    val stageScale = (1f - expandProgress * 0.14f).coerceIn(0.84f, 1f)
-    val stageAlpha = (1f - expandProgress * 1.45f).coerceIn(0f, 1f)
+    // Swipe gesture drag offset for Chat sheet (swipe up to expand, swipe down to collapse/exit)
+    var chatDragOffsetPx by remember { mutableFloatStateOf(0f) }
+    val chatDragOffsetDp = with(density) { chatDragOffsetPx.toDp() }
+    val dragTriggerPx = with(density) { 48.dp.toPx() }
+
+    val companionBaseHeight = lerp(216.dp, 270.dp, chatProgress)
+    val effectiveExpand = if (isKeyboardOpen && state.isChatMode) maxOf(expandProgress, 0.72f) else expandProgress
+    val sheetTopY = (companionBaseHeight * (1f - effectiveExpand) + chatDragOffsetDp)
+        .coerceIn(0.dp, companionBaseHeight + 56.dp)
+
+    val stageScale = (1f - effectiveExpand * 0.14f).coerceIn(0.84f, 1f)
+    val stageAlpha = (1f - effectiveExpand * 1.45f).coerceIn(0f, 1f)
 
     // After drawer closes back to Home, Pica + speech bubble emerge upward from behind the search+mic seam
     val picaReveal = (revealProgress / 0.72f).coerceIn(0f, 1f)
@@ -640,7 +669,7 @@ private fun HomeAndChatUnifiedContent(
                         .padding(horizontal = DesignTokens.Spacing.s15),
                 ) {
                     val innerTop = DesignTokens.Spacing.s15
-                    val innerBottom = DesignTokens.Spacing.s10
+                    val innerBottom = DesignTokens.Spacing.s10 + extraImeLift
                     val searchStartTop = innerTop
                     val searchEndTop = (maxHeight - innerBottom - DesignTokens.ComponentSize.searchBoxHeight)
                         .coerceAtLeast(searchStartTop)
@@ -864,11 +893,28 @@ private fun HomeAndChatUnifiedContent(
                                         alpha = ((chatProgress - 0.08f) / 0.92f).coerceIn(0f, 1f)
                                     },
                             ) {
-                                // Header: "Pica AI Search" gradient + Back arrow
+                                // Header: "Pica AI Search" gradient + Back arrow (swipe up/down to expand/collapse/exit)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(50.dp)
+                                        .pointerInput(state.isChatMode, state.isChatExpanded) {
+                                            detectVerticalDragGestures(
+                                                onDragEnd = {
+                                                    if (chatDragOffsetPx < -dragTriggerPx && !state.isChatExpanded) {
+                                                        onToggleExpanded()
+                                                    } else if (chatDragOffsetPx > dragTriggerPx) {
+                                                        if (state.isChatExpanded) onToggleExpanded() else onExitChatMode()
+                                                    }
+                                                    chatDragOffsetPx = 0f
+                                                },
+                                                onDragCancel = { chatDragOffsetPx = 0f },
+                                                onVerticalDrag = { _, dragAmount ->
+                                                    chatDragOffsetPx = (chatDragOffsetPx + dragAmount)
+                                                        .coerceIn(-dragTriggerPx * 1.8f, dragTriggerPx * 2.2f)
+                                                },
+                                            )
+                                        }
                                         .padding(horizontal = DesignTokens.Spacing.s15),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -891,7 +937,7 @@ private fun HomeAndChatUnifiedContent(
                                 // Chat transcript list
                                 val chatListState = rememberLazyListState()
                                 val totalChatItems = state.chatMessages.size + if (state.isSearching) 1 else 0
-                                LaunchedEffect(totalChatItems) {
+                                LaunchedEffect(totalChatItems, isKeyboardOpen) {
                                     if (totalChatItems > 0) {
                                         chatListState.animateScrollToItem(totalChatItems - 1)
                                     }
@@ -957,7 +1003,9 @@ private fun HomeAndChatUnifiedContent(
                                                 ChatPhotoResultsBubble(
                                                     photos = msg.photos,
                                                     emptyMessage = msg.emptyMessage,
-                                                    onPhotoClick = onPhotoClick,
+                                                    onPhotoClick = { photoId ->
+                                                        onPhotoClickInCollection(photoId, msg.photos.map { it.id })
+                                                    },
                                                     onSeeAllClick = onSeeAllResults,
                                                 )
                                             }
@@ -1030,6 +1078,7 @@ private fun HomeAndChatUnifiedContent(
                         onPressMic = onStartPushToTalk,
                         onReleaseMic = onStopPushToTalk,
                         onFieldFocusedOrTapped = if (!state.isChatMode) onOpenChatMode else null,
+                        isChatMode = state.isChatMode,
                         onMicBoundsChanged = onMicBoundsChanged,
                         onSearchFieldBoundsChanged = onSearchFieldBoundsChanged,
                         hideSearchField = hideSearchField,
@@ -1040,7 +1089,7 @@ private fun HomeAndChatUnifiedContent(
                 }
             }
 
-            // Centered expand/collapse chevron circle pill (visible in Chat Mode)
+            // Centered expand/collapse chevron circle pill (tap or swipe up/down in Chat Mode)
             if (chatProgress > 0.05f) {
                 Surface(
                     shape = CircleShape,
@@ -1053,6 +1102,23 @@ private fun HomeAndChatUnifiedContent(
                             alpha = chatProgress
                             scaleX = 0.7f + 0.3f * chatProgress
                             scaleY = 0.7f + 0.3f * chatProgress
+                        }
+                        .pointerInput(state.isChatMode, state.isChatExpanded) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (chatDragOffsetPx < -dragTriggerPx && !state.isChatExpanded) {
+                                        onToggleExpanded()
+                                    } else if (chatDragOffsetPx > dragTriggerPx) {
+                                        if (state.isChatExpanded) onToggleExpanded() else onExitChatMode()
+                                    }
+                                    chatDragOffsetPx = 0f
+                                },
+                                onDragCancel = { chatDragOffsetPx = 0f },
+                                onVerticalDrag = { _, dragAmount ->
+                                    chatDragOffsetPx = (chatDragOffsetPx + dragAmount)
+                                        .coerceIn(-dragTriggerPx * 1.8f, dragTriggerPx * 2.2f)
+                                },
+                            )
                         }
                         .clickable(enabled = state.isChatMode, onClick = onToggleExpanded),
                 ) {
@@ -1336,9 +1402,16 @@ private fun SeeAllSearchResultContent(
     onSetOnlyWithPlace: (Boolean) -> Unit,
     onSetSort: (SearchResultSort) -> Unit,
     onSetGrid: (Int) -> Unit,
-    onPhotoClick: (Long) -> Unit,
+    onPhotoClick: (Long, List<Long>) -> Unit,
 ) {
     var activeOrganizerMode by remember { mutableStateOf<OrganizerPanelMode?>(null) }
+    var sheetDragOffsetPx by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 84.dp.toPx() }
+
+    BackHandler(enabled = activeOrganizerMode == null) {
+        onBack()
+    }
 
     val sortDirection = when (state.resultSort) {
         SearchResultSort.OLDEST -> PhotoSortDirection.ASCENDING
@@ -1369,7 +1442,8 @@ private fun SeeAllSearchResultContent(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .graphicsLayer { translationY = sheetDragOffsetPx },
                 shape = RoundedCornerShape(
                     topStart = DesignTokens.Radii.sheet,
                     topEnd = DesignTokens.Radii.sheet,
@@ -1379,60 +1453,88 @@ private fun SeeAllSearchResultContent(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = DesignTokens.Spacing.s15)
+                        .padding(top = DesignTokens.Spacing.s10)
                         .padding(horizontal = DesignTokens.Spacing.s15),
                     verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
                 ) {
-                    Row(
+                    // Swipe-down drag handle + header
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.photos_search_result_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Box(modifier = Modifier.clickable { activeOrganizerMode = OrganizerPanelMode.FILTER }) {
-                            Image(
-                                painter = painterResource(id = AppIcons.Drawables.Filter),
-                                contentDescription = stringResource(R.string.photos_filter_cd),
-                                modifier = Modifier.size(DesignTokens.IconSize.organizer),
-                            )
-                            if (state.resultOnlyWithPlace) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.secondary),
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures(
+                                    onDragEnd = {
+                                        if (sheetDragOffsetPx > dismissThresholdPx) {
+                                            onBack()
+                                        }
+                                        sheetDragOffsetPx = 0f
+                                    },
+                                    onDragCancel = { sheetDragOffsetPx = 0f },
+                                    onVerticalDrag = { _, dragAmount ->
+                                        sheetDragOffsetPx = (sheetDragOffsetPx + dragAmount).coerceAtLeast(0f)
+                                    },
                                 )
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = DesignTokens.Spacing.xs)
+                                .size(width = 38.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.outlineVariant),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = DesignTokens.Spacing.s15, vertical = DesignTokens.Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.photos_search_result_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Box(modifier = Modifier.clickable { activeOrganizerMode = OrganizerPanelMode.FILTER }) {
+                                Image(
+                                    painter = painterResource(id = AppIcons.Drawables.Filter),
+                                    contentDescription = stringResource(R.string.photos_filter_cd),
+                                    modifier = Modifier.size(DesignTokens.IconSize.organizer),
+                                )
+                                if (state.resultOnlyWithPlace) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.secondary),
+                                    )
+                                }
                             }
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.Sort),
+                                contentDescription = stringResource(R.string.photos_sort_cd),
+                                modifier = Modifier
+                                    .size(DesignTokens.IconSize.organizer)
+                                    .clickable { activeOrganizerMode = OrganizerPanelMode.SORT },
+                            )
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.ViewGrid),
+                                contentDescription = stringResource(R.string.photos_grid_cd),
+                                modifier = Modifier
+                                    .size(DesignTokens.IconSize.organizer)
+                                    .clickable { activeOrganizerMode = OrganizerPanelMode.VIEW },
+                            )
+                            Image(
+                                painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                                contentDescription = stringResource(R.string.action_back),
+                                modifier = Modifier
+                                    .size(width = 18.dp, height = 16.dp)
+                                    .clickable(onClick = onBack),
+                            )
                         }
-                        Image(
-                            painter = painterResource(id = AppIcons.Drawables.Sort),
-                            contentDescription = stringResource(R.string.photos_sort_cd),
-                            modifier = Modifier
-                                .size(DesignTokens.IconSize.organizer)
-                                .clickable { activeOrganizerMode = OrganizerPanelMode.SORT },
-                        )
-                        Image(
-                            painter = painterResource(id = AppIcons.Drawables.ViewGrid),
-                            contentDescription = stringResource(R.string.photos_grid_cd),
-                            modifier = Modifier
-                                .size(DesignTokens.IconSize.organizer)
-                                .clickable { activeOrganizerMode = OrganizerPanelMode.VIEW },
-                        )
-                        Image(
-                            painter = painterResource(id = AppIcons.Drawables.BackArrow),
-                            contentDescription = stringResource(R.string.action_back),
-                            modifier = Modifier
-                                .size(width = 18.dp, height = 16.dp)
-                                .clickable(onClick = onBack),
-                        )
                     }
 
                     LazyVerticalGrid(
@@ -1449,7 +1551,7 @@ private fun SeeAllSearchResultContent(
                         items(displayed, key = { it.id }) { photo ->
                             SquarePhotoTile(
                                 photo = photo,
-                                onClick = { onPhotoClick(photo.id) },
+                                onClick = { onPhotoClick(photo.id, displayed.map { it.id }) },
                             )
                         }
                     }

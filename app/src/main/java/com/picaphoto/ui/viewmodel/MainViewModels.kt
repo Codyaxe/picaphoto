@@ -13,6 +13,7 @@ import com.picaphoto.AppContainer
 import com.picaphoto.R
 import com.picaphoto.data.AlbumEntity
 import com.picaphoto.data.AppSettings
+import com.picaphoto.data.AppThemeMode
 import com.picaphoto.data.AssetAvailability
 import com.picaphoto.data.PerfSnapshot
 import com.picaphoto.domain.FaceGroupSummary
@@ -30,12 +31,14 @@ import com.picaphoto.work.IndexingWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -172,9 +175,12 @@ class SearchViewModel(
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
     private var voiceJob: Job? = null
+    private var voiceAutoSendJob: Job? = null
     private val voiceMutex = Mutex()
     private var searchJob: Job? = null
     private var voiceEnabled: Boolean = true
+    private var autoSendVoice: Boolean = true
+    private var userDisplayName: String = ""
     private var warnedTtsMissing: Boolean = false
     private var msgSeq: Int = 0
 
@@ -202,6 +208,13 @@ class SearchViewModel(
         viewModelScope.launch {
             container.settingsStore.settingsFlow.collect { settings ->
                 voiceEnabled = settings.companionVoiceEnabled
+                autoSendVoice = settings.autoSendVoice
+                val prevName = userDisplayName
+                userDisplayName = settings.userDisplayName
+                if (prevName != userDisplayName && !_state.value.hasSearched && !_state.value.isListening) {
+                    val greet = personalizedGreeting()
+                    _state.update { it.copy(companionBubble = greet) }
+                }
             }
         }
         viewModelScope.launch {
@@ -440,6 +453,16 @@ class SearchViewModel(
         }
     }
 
+    private fun personalizedGreeting(): String {
+        val base = container.companionLogic.greet().bubbleText
+        val name = userDisplayName.trim()
+        return if (name.isNotEmpty()) {
+            base.replaceFirst("Hello!", "Hello, $name!")
+        } else {
+            base
+        }
+    }
+
     fun startPushToTalk() {
         refreshPermissions()
         if (!_state.value.permissions.hasRecordAudio) {
@@ -448,9 +471,11 @@ class SearchViewModel(
         }
         if (_state.value.isListening) return
 
+        voiceAutoSendJob?.cancel()
+        voiceAutoSendJob = null
         val listenReply = container.companionLogic.listening()
         applyCompanionReply(listenReply, speak = false)
-        _state.update { it.copy(isListening = true) }
+        _state.update { it.copy(isListening = true, voiceTranscript = null) }
 
         val previousJob = voiceJob
         voiceJob = viewModelScope.launch {
@@ -467,7 +492,17 @@ class SearchViewModel(
                 container.audioRecorder.recordStream { bytes, len ->
                     val partial = engine.acceptAudio(bytes, len)
                     if (!partial.isNullOrBlank()) {
+                        val changed = partial != _state.value.voiceTranscript
                         _state.update { it.copy(voiceTranscript = partial, query = partial) }
+                        if (changed && autoSendVoice) {
+                            voiceAutoSendJob?.cancel()
+                            voiceAutoSendJob = viewModelScope.launch {
+                                delay(1650L)
+                                if (_state.value.isListening && !_state.value.voiceTranscript.isNullOrBlank()) {
+                                    stopPushToTalk()
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -477,17 +512,21 @@ class SearchViewModel(
     fun stopPushToTalk() {
         if (!_state.value.isListening) return
         val stopNanos = System.nanoTime()
+        voiceAutoSendJob?.cancel()
+        voiceAutoSendJob = null
+        val fallbackTranscript = _state.value.voiceTranscript.orEmpty().trim()
         container.audioRecorder.stop()
         val activeJob = voiceJob
         voiceJob = null
 
         viewModelScope.launch {
             activeJob?.cancelAndJoin()
-            val transcript = voiceMutex.withLock {
+            val engineTranscript = voiceMutex.withLock {
                 withContext(Dispatchers.Default) {
                     container.speechRecognizerEngine.finishSession()
                 }
             }
+            val transcript = engineTranscript.trim().ifBlank { fallbackTranscript }
             container.perfMetrics.recordTranscriptDelayNanos(System.nanoTime() - stopNanos)
             _state.update { it.copy(isListening = false) }
 
@@ -496,6 +535,7 @@ class SearchViewModel(
                     it.copy(
                         query = transcript,
                         voiceTranscript = transcript,
+                        isChatMode = true,
                     )
                 }
                 submitSearch(transcript)
@@ -512,6 +552,8 @@ class SearchViewModel(
 
     fun cancelPushToTalk() {
         if (!_state.value.isListening) return
+        voiceAutoSendJob?.cancel()
+        voiceAutoSendJob = null
         container.audioRecorder.stop()
         val activeJob = voiceJob
         voiceJob = null
@@ -519,8 +561,9 @@ class SearchViewModel(
         _state.update {
             it.copy(
                 isListening = false,
+                voiceTranscript = null,
                 companionExpression = greet.expression,
-                companionBubble = greet.bubbleText,
+                companionBubble = personalizedGreeting(),
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -806,12 +849,9 @@ class PhotosViewModel(
         }
 
         val unassignedPhotos = sorted.filter { it.id !in assignedPhotoIds }
+        val albumFallback = container.appContext.getString(R.string.album_dcim_fallback)
         val albumBuckets = unassignedPhotos.groupBy { photo ->
-            when {
-                hasLocation && !photo.city.isNullOrBlank() -> photo.city
-                photo.dateTaken > 0L -> Instant.ofEpochMilli(photo.dateTaken).atZone(zone).year.toString()
-                else -> unknownLabel
-            }
+            photo.folderName?.trim()?.takeIf(String::isNotBlank) ?: albumFallback
         }
         val autoAlbums = albumBuckets.map { (name, list) ->
             val mapped = list.map(photoToResult)
@@ -1133,7 +1173,12 @@ class IndexingViewModel(
 class PhotoViewerViewModel(
     initialPhotoId: Long,
     private val container: AppContainer,
+    scopedPhotoIds: List<Long>? = null,
 ) : ViewModel() {
+
+    private var activePhotoIds: List<Long>? = scopedPhotoIds
+        ?.distinct()
+        ?.takeIf { it.isNotEmpty() }
 
     private val _detail = MutableStateFlow<PhotoDetail?>(null)
     val detail: StateFlow<PhotoDetail?> = _detail.asStateFlow()
@@ -1155,7 +1200,7 @@ class PhotoViewerViewModel(
 
     fun loadPhoto(photoId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
-            val allIds = container.database.photoDao().getAllPhotoIdsDesc()
+            val allIds = activePhotoIds ?: container.database.photoDao().getAllPhotoIdsDesc()
             val idx = allIds.indexOf(photoId)
             _prevPhotoId.value = if (idx > 0) allIds[idx - 1] else null
             _nextPhotoId.value = if (idx in 0 until allIds.lastIndex) allIds[idx + 1] else null
@@ -1179,6 +1224,7 @@ class PhotoViewerViewModel(
 
     fun deletePhotoFromIndex(photoId: Long, onDeleted: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
+            activePhotoIds = activePhotoIds?.filterNot { it == photoId }
             container.database.photoDao().deleteById(photoId)
             container.database.faceDao().deleteEmptyGroups()
             withContext(Dispatchers.Main) {
@@ -1190,31 +1236,55 @@ class PhotoViewerViewModel(
 
 data class PeopleUiState(
     val groups: List<FaceGroupSummary> = emptyList(),
+    val selectedPersonGroupId: Long? = null,
+    val selectedPersonFaces: List<FaceItem> = emptyList(),
     val selectedGroupFaces: List<FaceItem> = emptyList(),
     val activeSplitGroup: FaceGroupSummary? = null,
-)
+) {
+    val selectedPersonGroup: FaceGroupSummary?
+        get() = selectedPersonGroupId?.let { id -> groups.firstOrNull { it.id == id } }
+}
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PeopleViewModel(
     private val container: AppContainer,
 ) : ViewModel() {
 
+    private val _selectedPersonGroupId = MutableStateFlow<Long?>(null)
     private val _selectedGroupFaces = MutableStateFlow<List<FaceItem>>(emptyList())
     private val _activeSplitGroup = MutableStateFlow<FaceGroupSummary?>(null)
 
+    private val selectedPersonFacesFlow = _selectedPersonGroupId.flatMapLatest { groupId ->
+        if (groupId == null) {
+            kotlinx.coroutines.flow.flowOf(emptyList())
+        } else {
+            container.database.faceDao().observeFacesInGroup(groupId).map { rows ->
+                rows.map { FaceItem(it.faceId, it.photoId, it.photoUri, it.bbox) }
+            }
+        }
+    }
+
     val state: StateFlow<PeopleUiState> = combine(
         container.database.faceDao().observeGroupSummaries(),
+        _selectedPersonGroupId,
+        selectedPersonFacesFlow,
         _selectedGroupFaces,
         _activeSplitGroup,
-    ) { rows, splitFaces, splitGroup ->
+    ) { rows, selectedPersonId, personFaces, splitFaces, splitGroup ->
+        val mappedGroups = rows.map {
+            FaceGroupSummary(
+                id = it.id,
+                name = it.name,
+                photoCount = it.faceCount,
+                samplePhotoUri = it.samplePhotoUri,
+                sampleFaceBbox = it.sampleFaceBbox,
+            )
+        }
+        val validSelectedId = selectedPersonId?.takeIf { id -> mappedGroups.any { it.id == id } }
         PeopleUiState(
-            groups = rows.map {
-                FaceGroupSummary(
-                    id = it.id,
-                    name = it.name,
-                    photoCount = it.faceCount,
-                    samplePhotoUri = it.samplePhotoUri,
-                )
-            },
+            groups = mappedGroups,
+            selectedPersonGroupId = validSelectedId,
+            selectedPersonFaces = if (validSelectedId != null) personFaces else emptyList(),
             selectedGroupFaces = splitFaces,
             activeSplitGroup = splitGroup,
         )
@@ -1223,6 +1293,14 @@ class PeopleViewModel(
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = PeopleUiState(),
     )
+
+    fun openPersonGroup(groupId: Long) {
+        _selectedPersonGroupId.value = groupId
+    }
+
+    fun closePersonGroup() {
+        _selectedPersonGroupId.value = null
+    }
 
     fun renameGroup(groupId: Long, newName: String) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -1234,6 +1312,9 @@ class PeopleViewModel(
     fun mergeGroups(sourceGroupId: Long, targetGroupId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
             container.database.faceDao().mergeGroups(sourceGroupId, targetGroupId)
+            if (_selectedPersonGroupId.value == sourceGroupId) {
+                _selectedPersonGroupId.value = targetGroupId
+            }
         }
     }
 
@@ -1269,6 +1350,7 @@ class PeopleViewModel(
     fun deleteAllFaceData() {
         viewModelScope.launch(Dispatchers.IO) {
             container.database.faceDao().clearAllFaceData()
+            _selectedPersonGroupId.value = null
             _activeSplitGroup.value = null
             _selectedGroupFaces.value = emptyList()
         }
@@ -1328,6 +1410,24 @@ class SettingsViewModel(
             if (!enabled) {
                 container.voiceLinePlayer.stopCurrent()
             }
+        }
+    }
+
+    fun setUserDisplayName(name: String) {
+        viewModelScope.launch {
+            container.settingsStore.setUserDisplayName(name)
+        }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch {
+            container.settingsStore.setThemeMode(mode)
+        }
+    }
+
+    fun setAutoSendVoice(enabled: Boolean) {
+        viewModelScope.launch {
+            container.settingsStore.setAutoSendVoice(enabled)
         }
     }
 

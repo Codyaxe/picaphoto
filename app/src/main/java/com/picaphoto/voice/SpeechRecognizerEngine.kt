@@ -33,6 +33,8 @@ class VoskSpeechRecognizerEngine(
     private val recognizerLock = Any()
     private var model: Model? = null
     private var recognizer: Recognizer? = null
+    private val finalizedSegments = mutableListOf<String>()
+    private var lastPartial: String = ""
 
     @Volatile
     private var closed = false
@@ -69,6 +71,8 @@ class VoskSpeechRecognizerEngine(
     override fun resetSession() {
         synchronized(recognizerLock) {
             if (closed) return
+            finalizedSegments.clear()
+            lastPartial = ""
             runCatching { recognizer?.reset() }
         }
     }
@@ -81,8 +85,19 @@ class VoskSpeechRecognizerEngine(
             val rec = recognizer ?: return@synchronized null
             try {
                 val complete = rec.acceptWaveForm(pcm16Le, evenLength)
-                val json = if (complete) rec.result else rec.partialResult
-                extractJsonField(json, if (complete) "text" else "partial")
+                if (complete) {
+                    val segment = extractJsonField(rec.result, "text")?.trim().orEmpty()
+                    if (segment.isNotEmpty()) {
+                        finalizedSegments += segment
+                    }
+                    lastPartial = ""
+                } else {
+                    val partial = extractJsonField(rec.partialResult, "partial")?.trim().orEmpty()
+                    if (partial.isNotEmpty()) {
+                        lastPartial = partial
+                    }
+                }
+                buildCombinedTranscript().takeIf { it.isNotBlank() }
             } catch (_: Throwable) {
                 null
             }
@@ -94,14 +109,30 @@ class VoskSpeechRecognizerEngine(
             if (closed) return@synchronized ""
             val rec = recognizer ?: return@synchronized ""
             try {
-                val json = rec.finalResult
-                extractJsonField(json, "text").orEmpty().trim()
+                val tail = extractJsonField(rec.finalResult, "text")?.trim().orEmpty()
+                if (tail.isNotEmpty() && finalizedSegments.lastOrNull() != tail) {
+                    finalizedSegments += tail
+                } else if (finalizedSegments.isEmpty() && lastPartial.isNotEmpty()) {
+                    finalizedSegments += lastPartial
+                }
+                buildCombinedTranscript()
             } catch (_: Throwable) {
-                ""
+                buildCombinedTranscript()
             } finally {
+                finalizedSegments.clear()
+                lastPartial = ""
                 runCatching { rec.reset() }
             }
         }
+    }
+
+    private fun buildCombinedTranscript(): String {
+        val parts = if (lastPartial.isNotBlank()) {
+            finalizedSegments + lastPartial
+        } else {
+            finalizedSegments
+        }
+        return parts.joinToString(" ").trim()
     }
 
     override fun close() {
