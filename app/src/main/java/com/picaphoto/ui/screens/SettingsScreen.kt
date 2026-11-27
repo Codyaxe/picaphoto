@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -87,11 +88,8 @@ fun SettingsScreen(
 ) {
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var showAboutSheet by remember { mutableStateOf(false) }
-    val whiteSurface = if (PicaphotoTheme.isDarkTheme) {
-        MaterialTheme.colorScheme.background
-    } else {
-        DesignTokens.LightColors.pureWhite
-    }
+    val pageBackground = MaterialTheme.colorScheme.background
+    val sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
 
     val themeLabel = when (state.settings.themeMode) {
         AppThemeMode.SYSTEM -> stringResource(R.string.personal_theme_system)
@@ -117,7 +115,7 @@ fun SettingsScreen(
         showMorphingAiPill = false,
         showSettingsIcon = false,
         skipReplayOnReturn = true,
-        sheetColor = whiteSurface,
+        sheetColor = pageBackground,
         modifier = modifier,
     ) {
         Row(
@@ -151,7 +149,7 @@ fun SettingsScreen(
             }
 
             SettingsDrawerVectorNavRow(
-                icon = Icons.Rounded.Person,
+                icon = Icons.Outlined.Person,
                 title = stringResource(R.string.settings_personal),
                 subtitle = personalSubtitle,
                 onClick = onOpenPersonal,
@@ -237,7 +235,7 @@ fun SettingsScreen(
             if (state.debugVisible) {
                 DebugPerfPanel(
                     state = state,
-                    surfaceColor = whiteSurface,
+                    surfaceColor = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.padding(top = DesignTokens.Spacing.sm),
                 )
             }
@@ -249,7 +247,7 @@ fun SettingsScreen(
         ModalBottomSheet(
             onDismissRequest = { showAboutSheet = false },
             sheetState = sheetState,
-            containerColor = whiteSurface,
+            containerColor = sheetContainerColor,
             shape = RoundedCornerShape(
                 topStart = DesignTokens.Radii.sheet,
                 topEnd = DesignTokens.Radii.sheet,
@@ -296,7 +294,7 @@ fun SettingsScreen(
     if (confirmDeleteAll) {
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
-            containerColor = whiteSurface,
+            containerColor = sheetContainerColor,
             title = { Text(text = stringResource(R.string.settings_delete_confirm_title)) },
             text = { Text(text = stringResource(R.string.settings_delete_confirm_body)) },
             confirmButton = {
@@ -343,6 +341,11 @@ private fun SettingsDrawerToggleRow(
         Image(
             painter = painterResource(id = iconRes),
             contentDescription = null,
+            colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
+            } else {
+                null
+            },
             modifier = Modifier.size(DesignTokens.IconSize.md),
         )
         Column(
@@ -392,6 +395,11 @@ private fun SettingsDrawerNavRow(
         Image(
             painter = painterResource(id = iconRes),
             contentDescription = null,
+            colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
+            } else {
+                null
+            },
             modifier = Modifier.size(DesignTokens.IconSize.md),
         )
         Column(
@@ -412,6 +420,11 @@ private fun SettingsDrawerNavRow(
         Image(
             painter = painterResource(id = AppIcons.Drawables.ChevronRightAccent),
             contentDescription = null,
+            colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                ColorFilter.tint(MaterialTheme.colorScheme.primary)
+            } else {
+                null
+            },
             modifier = Modifier
                 .size(width = 11.dp, height = 8.dp)
                 .rotate(90f),
@@ -435,20 +448,12 @@ private fun SettingsDrawerVectorNavRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
     ) {
-        Box(
-            modifier = Modifier
-                .size(DesignTokens.IconSize.md)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(DesignTokens.IconSize.md),
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.xxs),
@@ -467,6 +472,11 @@ private fun SettingsDrawerVectorNavRow(
         Image(
             painter = painterResource(id = AppIcons.Drawables.ChevronRightAccent),
             contentDescription = null,
+            colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                ColorFilter.tint(MaterialTheme.colorScheme.primary)
+            } else {
+                null
+            },
             modifier = Modifier
                 .size(width = 11.dp, height = 8.dp)
                 .rotate(90f),
@@ -488,11 +498,8 @@ fun PersonalSettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pageColor = if (PicaphotoTheme.isDarkTheme) {
-        MaterialTheme.colorScheme.background
-    } else {
-        DesignTokens.LightColors.pureWhite
-    }
+    val pageColor = MaterialTheme.colorScheme.background
+    val cardColor = MaterialTheme.colorScheme.surfaceVariant
     val backIconRes = if (PicaphotoTheme.isDarkTheme) {
         AppIcons.Drawables.BackWhite
     } else {
@@ -520,6 +527,11 @@ fun PersonalSettingsScreen(
             Image(
                 painter = painterResource(id = backIconRes),
                 contentDescription = stringResource(R.string.action_back),
+                colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                    ColorFilter.tint(MaterialTheme.colorScheme.primary)
+                } else {
+                    null
+                },
                 modifier = Modifier
                     .size(width = 22.dp, height = 22.dp)
                     .clickable(onClick = onBack),
@@ -545,7 +557,7 @@ fun PersonalSettingsScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(DesignTokens.Radii.md),
-                color = pageColor,
+                color = cardColor,
                 border = BorderStroke(
                     DesignTokens.ComponentSize.borderThin,
                     MaterialTheme.colorScheme.outlineVariant,
@@ -602,7 +614,7 @@ fun PersonalSettingsScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(DesignTokens.Radii.md),
-                color = pageColor,
+                color = cardColor,
                 border = BorderStroke(
                     DesignTokens.ComponentSize.borderThin,
                     MaterialTheme.colorScheme.outlineVariant,
@@ -644,7 +656,7 @@ fun PersonalSettingsScreen(
                                 color = if (selected) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
+                                    MaterialTheme.colorScheme.surfaceContainerLow
                                 },
                             ) {
                                 Text(
@@ -668,7 +680,7 @@ fun PersonalSettingsScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(DesignTokens.Radii.md),
-                color = pageColor,
+                color = cardColor,
                 border = BorderStroke(
                     DesignTokens.ComponentSize.borderThin,
                     MaterialTheme.colorScheme.outlineVariant,

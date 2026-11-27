@@ -25,6 +25,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -95,9 +97,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -405,30 +411,17 @@ fun PicaCategoryDrawerSheet(
                         }
 
                         // Centered downward chevron circle pill (tap OR swipe down to close)
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.background,
-                            shadowElevation = DesignTokens.Elevation.low,
+                        PicaDrawerChevronPill(
+                            rotationDegrees = 180f,
+                            contentDescription = stringResource(R.string.action_back),
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .size(DesignTokens.IconSize.chevronPill)
-                                .clip(CircleShape)
                                 .graphicsLayer {
                                     alpha = (progress * 1.4f).coerceIn(0f, 1f)
                                 }
                                 .then(swipeModifier)
                                 .clickable(onClick = closeWithAnimation),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Image(
-                                    painter = painterResource(id = AppIcons.Drawables.ChevronUpPill),
-                                    contentDescription = stringResource(R.string.action_back),
-                                    modifier = Modifier
-                                        .size(DesignTokens.IconSize.chevronPill)
-                                        .rotate(180f),
-                                )
-                            }
-                        }
+                        )
                     }
                 }
             }
@@ -437,11 +430,10 @@ fun PicaCategoryDrawerSheet(
                 val chatMorph = launchChatProgress.value
                 val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 val overlayMaxHeight = (maxHeight - statusBarTop).coerceAtLeast(1.dp)
-                val isDarkSurface = MaterialTheme.colorScheme.background == DesignTokens.DarkColors.background
-                val transitionVeilColor = if (isDarkSurface) {
+                val transitionVeilColor = if (PicaphotoTheme.isDarkTheme) {
                     DesignTokens.LightColors.pureBlack
                 } else {
-                    DesignTokens.LightColors.pureWhite
+                    DesignTokens.picaWhite
                 }
                 val whiteFadeAlpha = maxOf(
                     ((chatMorph - 0.12f) / 0.88f).coerceIn(0f, 1f),
@@ -569,7 +561,7 @@ fun PicaCategoryDrawerSheet(
                             Text(
                                 text = stringResource(R.string.home_search_pill),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.background,
+                                color = DesignTokens.picaWhite,
                                 maxLines = 1,
                             )
                         }
@@ -581,6 +573,13 @@ fun PicaCategoryDrawerSheet(
 }
 
 @Composable
+private fun darkLavenderOrWhite(): Color = if (PicaphotoTheme.isDarkTheme) {
+    DesignTokens.picaLavender
+} else {
+    DesignTokens.picaWhite
+}
+
+@Composable
 fun PicaTopHeaderBar(
     showAiSearchPill: Boolean,
     onAiSearchPillClick: () -> Unit,
@@ -589,6 +588,7 @@ fun PicaTopHeaderBar(
     showSettingsIcon: Boolean = true,
 ) {
     val animatedAiBrush = if (showAiSearchPill) rememberAnimatedAiBrush() else null
+    val headerForeground = darkLavenderOrWhite()
 
     Row(
         modifier = modifier
@@ -602,7 +602,7 @@ fun PicaTopHeaderBar(
         Text(
             text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.background,
+            color = headerForeground,
         )
 
         if (showAiSearchPill && animatedAiBrush != null) {
@@ -624,7 +624,7 @@ fun PicaTopHeaderBar(
                 Text(
                     text = stringResource(R.string.home_search_pill),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.background,
+                    color = DesignTokens.picaWhite,
                     maxLines = 1,
                 )
             }
@@ -634,6 +634,7 @@ fun PicaTopHeaderBar(
             Image(
                 painter = painterResource(id = AppIcons.Drawables.SettingsGear),
                 contentDescription = stringResource(R.string.nav_settings),
+                colorFilter = ColorFilter.tint(headerForeground),
                 modifier = Modifier
                     .size(DesignTokens.IconSize.settings)
                     .clickable(onClick = onSettingsClick),
@@ -747,11 +748,21 @@ fun PicaSpeechBubble(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    val bubbleBg = if (PicaphotoTheme.isDarkTheme) {
+        MaterialTheme.colorScheme.surfaceVariant
+    } else {
+        MaterialTheme.colorScheme.background
+    }
+    val bubbleTextColor = if (PicaphotoTheme.isDarkTheme) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onBackground
+    }
     Box(modifier = modifier) {
         Image(
             painter = painterResource(id = AppIcons.Drawables.BubbleTail),
             contentDescription = null,
-            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.background),
+            colorFilter = ColorFilter.tint(bubbleBg),
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = (-10).dp, y = (-12).dp)
@@ -759,14 +770,14 @@ fun PicaSpeechBubble(
         )
         Surface(
             shape = RoundedCornerShape(DesignTokens.Radii.speech),
-            color = MaterialTheme.colorScheme.background,
+            color = bubbleBg,
             shadowElevation = DesignTokens.Elevation.bubble,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = bubbleTextColor,
                 modifier = Modifier.padding(
                     horizontal = DesignTokens.Spacing.lg,
                     vertical = DesignTokens.Spacing.s15,
@@ -936,7 +947,7 @@ fun PicaSearchInputRow(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Send,
                         contentDescription = null,
-                        tint = DesignTokens.LightColors.pureWhite,
+                        tint = DesignTokens.picaWhite,
                         modifier = Modifier.size(22.dp),
                     )
                 } else if (micEnabled) {
@@ -1035,6 +1046,7 @@ fun SquarePhotoTile(
                 )
             }
         }
+        val tileForeground = darkLavenderOrWhite()
         if (!selectionMode && photo.isVideo) {
             Row(
                 modifier = Modifier
@@ -1049,14 +1061,14 @@ fun SquarePhotoTile(
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = DesignTokens.LightColors.pureWhite,
+                    tint = tileForeground,
                     modifier = Modifier.size(12.dp),
                 )
                 if (photo.durationMillis > 0L) {
                     Text(
                         text = formatVideoDuration(photo.durationMillis),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = DesignTokens.LightColors.pureWhite,
+                        color = tileForeground,
                     )
                 }
             }
@@ -1072,7 +1084,7 @@ fun SquarePhotoTile(
                 Text(
                     text = "GIF",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                    color = DesignTokens.LightColors.pureWhite,
+                    color = tileForeground,
                 )
             }
         }
@@ -1095,7 +1107,7 @@ fun SquarePhotoTile(
                     )
                     .border(
                         width = 1.5.dp,
-                        color = DesignTokens.LightColors.pureWhite,
+                        color = tileForeground,
                         shape = CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
@@ -1104,7 +1116,7 @@ fun SquarePhotoTile(
                     Icon(
                         imageVector = AppIcons.Check,
                         contentDescription = null,
-                        tint = DesignTokens.LightColors.pureWhite,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(14.dp),
                     )
                 }
@@ -1120,7 +1132,7 @@ fun SquarePhotoTile(
                 Text(
                     text = overlayText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.background,
+                    color = MaterialTheme.colorScheme.onPrimary,
                 )
             }
         }
@@ -1281,8 +1293,65 @@ fun PicaGradientSwitch(
                 .offset(x = thumbOffset)
                 .size(19.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.background),
+                .background(darkLavenderOrWhite()),
         )
+    }
+}
+
+/**
+ * Shared circular drawer/chat toggle chevron pill and Photo Viewer prev/next pill.
+ * Light mode uses picaWhite (#FBF9FE) background with dark stroke (#1A0F30);
+ * dark mode uses borderless DarkColors.background (#161024) with lavender (#D2AFFF) stroke.
+ */
+@Composable
+fun PicaDrawerChevronPill(
+    rotationDegrees: Float,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    pillSize: Dp = DesignTokens.IconSize.chevronPill,
+) {
+    val isDark = PicaphotoTheme.isDarkTheme
+    val pillColor = if (isDark) {
+        DesignTokens.DarkColors.background
+    } else {
+        DesignTokens.picaWhite
+    }
+    val chevronStrokeColor = if (isDark) {
+        DesignTokens.picaLavender
+    } else {
+        DesignTokens.LightColors.onBackground
+    }
+    Surface(
+        shape = CircleShape,
+        color = pillColor,
+        shadowElevation = DesignTokens.Elevation.low,
+        modifier = modifier
+            .size(pillSize)
+            .clip(CircleShape),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .rotate(rotationDegrees)
+                .semantics { this.contentDescription = contentDescription },
+        ) {
+            val w = size.width
+            val h = size.height
+            val path = Path().apply {
+                moveTo(w * 0.28f, h * 0.60f)
+                lineTo(w * 0.50f, h * 0.40f)
+                lineTo(w * 0.72f, h * 0.60f)
+            }
+            drawPath(
+                path = path,
+                color = chevronStrokeColor,
+                style = Stroke(
+                    width = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+        }
     }
 }
 
@@ -1326,10 +1395,17 @@ fun PicaPillActionButton(
         isPrimary && !isDestructive && useGradient -> Modifier.background(PicaphotoTheme.extendedColors.buttonBrush)
         isPrimary && !isDestructive -> Modifier.background(MaterialTheme.colorScheme.primary)
         isDestructive -> Modifier.background(MaterialTheme.colorScheme.errorContainer)
-        else -> Modifier.background(MaterialTheme.colorScheme.background)
+        else -> Modifier
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(DesignTokens.Radii.searchBox),
+            )
     }
     val contentColor = when {
-        isPrimary && !isDestructive -> DesignTokens.LightColors.pureWhite
+        isPrimary && !isDestructive && useGradient -> DesignTokens.picaWhite
+        isPrimary && !isDestructive -> MaterialTheme.colorScheme.onPrimary
         isDestructive -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.primary
     }
@@ -1409,11 +1485,7 @@ fun PicaPhotoOrganizerOverlay(
         onDismiss()
     }
 
-    val panelBg = if (PicaphotoTheme.isDarkTheme) {
-        MaterialTheme.colorScheme.background
-    } else {
-        DesignTokens.LightColors.pureWhite
-    }
+    val panelBg = MaterialTheme.colorScheme.surfaceContainerLow
 
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -1541,7 +1613,7 @@ fun PicaPhotoOrganizerOverlay(
                                         text = label,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (selected) {
-                                            DesignTokens.LightColors.pureWhite
+                                            DesignTokens.picaWhite
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },

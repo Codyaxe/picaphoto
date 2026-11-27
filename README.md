@@ -263,6 +263,11 @@ Run the instrumented Room test on an emulator or device:
    & $adb -s emulator-5850 shell am start -W -n com.picaphoto/.MainActivity
    ```
 
+   $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+   & $adb shell am force-stop com.picaphoto
+   & $adb install -r "app\build\outputs\apk\debug\app-debug.apk"
+   & $adb shell am start -W -n com.picaphoto/.MainActivity
+
 > [!TIP]
 > If you are using the default ports (`5554`), omit `-s emulator-5850`.
 

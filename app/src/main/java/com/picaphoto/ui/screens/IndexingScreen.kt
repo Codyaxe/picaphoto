@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -54,11 +55,8 @@ fun IndexingScreen(
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val pageColor = if (PicaphotoTheme.isDarkTheme) {
-        MaterialTheme.colorScheme.background
-    } else {
-        DesignTokens.LightColors.pureWhite
-    }
+    val pageColor = MaterialTheme.colorScheme.background
+    val cardColor = MaterialTheme.colorScheme.surfaceVariant
 
     Column(
         modifier = modifier
@@ -84,6 +82,11 @@ fun IndexingScreen(
                 Image(
                     painter = painterResource(id = backIconRes),
                     contentDescription = stringResource(R.string.action_back),
+                    colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                        ColorFilter.tint(MaterialTheme.colorScheme.primary)
+                    } else {
+                        null
+                    },
                     modifier = Modifier
                         .size(width = 22.dp, height = 22.dp)
                         .clickable(onClick = onBack),
@@ -108,14 +111,14 @@ fun IndexingScreen(
         ) {
             IndexingProgressCard(
                 state = state,
-                pageColor = pageColor,
+                pageColor = cardColor,
                 onTogglePause = onTogglePause,
                 onScanNow = onScanNow,
             )
 
             ChargingOnlyCard(
                 chargingOnly = state.chargingOnly,
-                pageColor = pageColor,
+                pageColor = cardColor,
                 onChargingOnlyChanged = onChargingOnlyChanged,
             )
 
@@ -176,7 +179,7 @@ private fun IndexingProgressCard(
                 )
                 Surface(
                     shape = DesignTokens.PillShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Text(
                         text = stringResource(R.string.indexing_rate_format, state.photosPerSec),
@@ -196,7 +199,7 @@ private fun IndexingProgressCard(
                     .fillMaxWidth()
                     .height(DesignTokens.ComponentSize.progressHeight)
                     .clip(DesignTokens.PillShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 val fraction = state.progressFraction.coerceIn(0f, 1f)
                 if (fraction > 0f) {

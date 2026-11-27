@@ -29,6 +29,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
@@ -53,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -69,6 +74,7 @@ import coil3.compose.AsyncImage
 import com.picaphoto.R
 import com.picaphoto.domain.PhotoDetail
 import com.picaphoto.ui.components.EmptyStateCard
+import com.picaphoto.ui.components.PicaDrawerChevronPill
 import com.picaphoto.ui.design.AppIcons
 import com.picaphoto.ui.design.DesignTokens
 import com.picaphoto.ui.design.PicaphotoTheme
@@ -106,7 +112,8 @@ fun PhotoViewerScreen(
             .navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Light top header: gradient "PicaPhoto" + purple settings gear
+        // Light/Dark top header: readable gradient "PicaPhoto" + settings gear
+        val isDark = PicaphotoTheme.isDarkTheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -119,12 +126,19 @@ fun PhotoViewerScreen(
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.titleMedium.copy(
-                    brush = PicaphotoTheme.extendedColors.buttonBrush,
+                    brush = if (isDark) {
+                        PicaphotoTheme.extendedColors.cameraWordmarkBrush
+                    } else {
+                        PicaphotoTheme.extendedColors.buttonBrush
+                    },
                 ),
             )
             Image(
-                painter = painterResource(id = AppIcons.Drawables.SettingsPurple),
+                painter = painterResource(
+                    id = if (isDark) AppIcons.Drawables.SettingsGear else AppIcons.Drawables.SettingsPurple,
+                ),
                 contentDescription = stringResource(R.string.nav_settings),
+                colorFilter = if (isDark) ColorFilter.tint(MaterialTheme.colorScheme.primary) else null,
                 modifier = Modifier
                     .size(DesignTokens.IconSize.settings)
                     .clickable(onClick = onSettingsClick),
@@ -169,8 +183,11 @@ fun PhotoViewerScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(id = AppIcons.Drawables.BackPurple),
+                    painter = painterResource(
+                        id = if (isDark) AppIcons.Drawables.BackWhite else AppIcons.Drawables.BackPurple,
+                    ),
                     contentDescription = stringResource(R.string.action_back),
+                    colorFilter = if (isDark) ColorFilter.tint(MaterialTheme.colorScheme.primary) else null,
                     modifier = Modifier.size(width = 18.dp, height = 16.dp),
                 )
             }
@@ -332,7 +349,7 @@ fun PhotoViewerScreen(
                         Text(
                             text = "${String.format(Locale.US, "%.1f", scale)}× • ${stringResource(R.string.viewer_zoom_reset)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = DesignTokens.LightColors.pureWhite,
+                            color = if (isDark) DesignTokens.picaLavender else DesignTokens.picaWhite,
                             modifier = Modifier.padding(
                                 horizontal = DesignTokens.Spacing.md,
                                 vertical = DesignTokens.Spacing.xs,
@@ -343,27 +360,49 @@ fun PhotoViewerScreen(
             }
 
             if (hasPrev && !isZoomed) {
-                Image(
-                    painter = painterResource(id = AppIcons.Drawables.ChevronRightPill),
-                    contentDescription = stringResource(R.string.viewer_prev_cd),
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .size(29.dp)
-                        .rotate(-90f)
-                        .clickable(onClick = onPrevPhoto),
-                )
+                if (isDark) {
+                    PicaDrawerChevronPill(
+                        rotationDegrees = -90f,
+                        contentDescription = stringResource(R.string.viewer_prev_cd),
+                        pillSize = 29.dp,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .clickable(onClick = onPrevPhoto),
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.ChevronRightPill),
+                        contentDescription = stringResource(R.string.viewer_prev_cd),
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(29.dp)
+                            .rotate(-90f)
+                            .clickable(onClick = onPrevPhoto),
+                    )
+                }
             }
 
             if (hasNext && !isZoomed) {
-                Image(
-                    painter = painterResource(id = AppIcons.Drawables.ChevronRightPill),
-                    contentDescription = stringResource(R.string.viewer_next_cd),
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .size(29.dp)
-                        .rotate(90f)
-                        .clickable(onClick = onNextPhoto),
-                )
+                if (isDark) {
+                    PicaDrawerChevronPill(
+                        rotationDegrees = 90f,
+                        contentDescription = stringResource(R.string.viewer_next_cd),
+                        pillSize = 29.dp,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .clickable(onClick = onNextPhoto),
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = AppIcons.Drawables.ChevronRightPill),
+                        contentDescription = stringResource(R.string.viewer_next_cd),
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(29.dp)
+                            .rotate(90f)
+                            .clickable(onClick = onNextPhoto),
+                    )
+                }
             }
         }
 
@@ -377,30 +416,48 @@ fun PhotoViewerScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Image(
-                painter = painterResource(id = AppIcons.Drawables.PhotoShare),
-                contentDescription = stringResource(R.string.viewer_share),
-                modifier = Modifier
-                    .size(DesignTokens.ComponentSize.photoActionButton)
-                    .clip(CircleShape)
-                    .clickable(onClick = onShare),
-            )
-            Image(
-                painter = painterResource(id = AppIcons.Drawables.PhotoInfo),
-                contentDescription = stringResource(R.string.viewer_info),
-                modifier = Modifier
-                    .size(DesignTokens.ComponentSize.photoActionButton)
-                    .clip(CircleShape)
-                    .clickable { showInfoSheet = true },
-            )
-            Image(
-                painter = painterResource(id = AppIcons.Drawables.PhotoDelete),
-                contentDescription = stringResource(R.string.viewer_delete),
-                modifier = Modifier
-                    .size(DesignTokens.ComponentSize.photoActionButton)
-                    .clip(CircleShape)
-                    .clickable { confirmDelete = true },
-            )
+            if (isDark) {
+                ViewerDarkActionButton(
+                    icon = Icons.Rounded.Share,
+                    contentDescription = stringResource(R.string.viewer_share),
+                    onClick = onShare,
+                )
+                ViewerDarkActionButton(
+                    icon = Icons.Rounded.Info,
+                    contentDescription = stringResource(R.string.viewer_info),
+                    onClick = { showInfoSheet = true },
+                )
+                ViewerDarkActionButton(
+                    icon = Icons.Rounded.DeleteOutline,
+                    contentDescription = stringResource(R.string.viewer_delete),
+                    onClick = { confirmDelete = true },
+                )
+            } else {
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.PhotoShare),
+                    contentDescription = stringResource(R.string.viewer_share),
+                    modifier = Modifier
+                        .size(DesignTokens.ComponentSize.photoActionButton)
+                        .clip(CircleShape)
+                        .clickable(onClick = onShare),
+                )
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.PhotoInfo),
+                    contentDescription = stringResource(R.string.viewer_info),
+                    modifier = Modifier
+                        .size(DesignTokens.ComponentSize.photoActionButton)
+                        .clip(CircleShape)
+                        .clickable { showInfoSheet = true },
+                )
+                Image(
+                    painter = painterResource(id = AppIcons.Drawables.PhotoDelete),
+                    contentDescription = stringResource(R.string.viewer_delete),
+                    modifier = Modifier
+                        .size(DesignTokens.ComponentSize.photoActionButton)
+                        .clip(CircleShape)
+                        .clickable { confirmDelete = true },
+                )
+            }
         }
     }
 
@@ -409,7 +466,7 @@ fun PhotoViewerScreen(
         ModalBottomSheet(
             onDismissRequest = { showInfoSheet = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = RoundedCornerShape(
                 topStart = DesignTokens.Radii.sheet,
                 topEnd = DesignTokens.Radii.sheet,
@@ -425,6 +482,7 @@ fun PhotoViewerScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             title = { Text(text = stringResource(R.string.viewer_delete_confirm_title)) },
             text = { Text(text = stringResource(R.string.viewer_delete_confirm_body)) },
             confirmButton = {
@@ -541,6 +599,31 @@ private fun PhotoMetadataSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ViewerDarkActionButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .size(DesignTokens.ComponentSize.photoActionButton)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -132,11 +133,6 @@ fun PhotosScreen(
         state.albums.firstOrNull { it.id == id }
     }
     val isAlbumsOverview = state.category == PhotoCategoryFilter.ALBUMS
-    val pageWhiteBg = if (PicaphotoTheme.isDarkTheme) {
-        MaterialTheme.colorScheme.background
-    } else {
-        DesignTokens.LightColors.pureWhite
-    }
 
     val visiblePhotoIds = remember(activeAlbum, state.sections) {
         if (activeAlbum != null) {
@@ -356,7 +352,7 @@ fun PhotosScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(pageWhiteBg)
+                        .background(MaterialTheme.colorScheme.background)
                         .statusBarsPadding(),
                 ) {
                     if (isSelectionMode) {
@@ -381,9 +377,19 @@ fun PhotosScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md),
                         ) {
+                            val albumBackRes = if (PicaphotoTheme.isDarkTheme) {
+                                AppIcons.Drawables.BackWhite
+                            } else {
+                                AppIcons.Drawables.BackArrow
+                            }
                             Image(
-                                painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                                painter = painterResource(id = albumBackRes),
                                 contentDescription = stringResource(R.string.action_back),
+                                colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                                    ColorFilter.tint(MaterialTheme.colorScheme.primary)
+                                } else {
+                                    null
+                                },
                                 modifier = Modifier
                                     .size(22.dp)
                                     .clickable {
@@ -490,7 +496,7 @@ fun PhotosScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(DesignTokens.Radii.sheet),
-                color = pageWhiteBg,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shadowElevation = DesignTokens.Elevation.high,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -603,7 +609,7 @@ fun PhotosScreen(
     if (showDeleteConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            containerColor = pageWhiteBg,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             title = {
                 Text(text = stringResource(R.string.photos_delete_selected_title, selectedPhotoIds.size))
             },
@@ -682,7 +688,7 @@ private fun AlbumsGridContent(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = stringResource(R.string.album_new_tile_label),
-                        tint = DesignTokens.LightColors.pureWhite,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -738,10 +744,11 @@ private fun AlbumsGridContent(
                         .clickable { onRenameAlbumClick(album) },
                     contentAlignment = Alignment.Center,
                 ) {
+                    val coverFg = if (PicaphotoTheme.isDarkTheme) DesignTokens.picaLavender else DesignTokens.picaWhite
                     Icon(
                         imageVector = AppIcons.Edit,
                         contentDescription = stringResource(R.string.album_rename_cd),
-                        tint = DesignTokens.LightColors.pureWhite,
+                        tint = coverFg,
                         modifier = Modifier.size(14.dp),
                     )
                 }
@@ -750,11 +757,12 @@ private fun AlbumsGridContent(
                         .align(Alignment.BottomStart)
                         .padding(DesignTokens.Spacing.s10),
                 ) {
+                    val coverTextColor = if (PicaphotoTheme.isDarkTheme) DesignTokens.picaLavender else DesignTokens.picaWhite
                     Text(
                         text = album.name,
                         style = MaterialTheme.typography.labelMedium,
                         color = if (album.coverUri.isNotBlank()) {
-                            DesignTokens.LightColors.pureWhite
+                            coverTextColor
                         } else {
                             MaterialTheme.colorScheme.onSurface
                         },
@@ -765,7 +773,7 @@ private fun AlbumsGridContent(
                         text = stringResource(R.string.album_photo_count, album.photos.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (album.coverUri.isNotBlank()) {
-                            DesignTokens.LightColors.pureWhite.copy(alpha = 0.80f)
+                            coverTextColor.copy(alpha = 0.80f)
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -826,6 +834,7 @@ private fun OrganizerToolbarIcons(
     onOpenSort: () -> Unit,
     onOpenView: () -> Unit,
 ) {
+    val toolbarTint = ColorFilter.tint(MaterialTheme.colorScheme.onBackground)
     Row(
         horizontalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.s10),
         verticalAlignment = Alignment.CenterVertically,
@@ -834,6 +843,7 @@ private fun OrganizerToolbarIcons(
             Image(
                 painter = painterResource(id = AppIcons.Drawables.Filter),
                 contentDescription = stringResource(R.string.photos_filter_cd),
+                colorFilter = toolbarTint,
                 modifier = Modifier.size(DesignTokens.IconSize.organizer),
             )
             if (hasActiveFilters) {
@@ -849,6 +859,7 @@ private fun OrganizerToolbarIcons(
         Image(
             painter = painterResource(id = AppIcons.Drawables.Sort),
             contentDescription = stringResource(R.string.photos_sort_cd),
+            colorFilter = toolbarTint,
             modifier = Modifier
                 .size(DesignTokens.IconSize.organizer)
                 .clickable(onClick = onOpenSort),
@@ -856,6 +867,7 @@ private fun OrganizerToolbarIcons(
         Image(
             painter = painterResource(id = AppIcons.Drawables.ViewGrid),
             contentDescription = stringResource(R.string.photos_grid_cd),
+            colorFilter = toolbarTint,
             modifier = Modifier
                 .size(DesignTokens.IconSize.organizer)
                 .clickable(onClick = onOpenView),
@@ -872,14 +884,9 @@ private fun AlbumNameDialog(
     onConfirm: (String) -> Unit,
 ) {
     var text by remember(initialName) { mutableStateOf(initialName) }
-    val dialogWhiteBg = if (PicaphotoTheme.isDarkTheme) {
-        MaterialTheme.colorScheme.background
-    } else {
-        DesignTokens.LightColors.pureWhite
-    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = dialogWhiteBg,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text(text = title) },
         text = {
             OutlinedTextField(
@@ -914,14 +921,9 @@ private fun MoveToAlbumDialog(
     onCreateNewAlbum: () -> Unit,
     onSelectAlbum: (AlbumSummary) -> Unit,
 ) {
-    val dialogWhiteBg = if (PicaphotoTheme.isDarkTheme) {
-        MaterialTheme.colorScheme.background
-    } else {
-        DesignTokens.LightColors.pureWhite
-    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = dialogWhiteBg,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text(text = stringResource(R.string.photos_move_picker_title, selectedCount)) },
         text = {
             LazyColumn(

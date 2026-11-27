@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -179,6 +180,9 @@ fun CameraScreen(
     }
 
     val recentPreviewModel: Any? = lastCapturedPreviewUri ?: lastPhoto?.uri?.takeIf { it.isNotBlank() }
+    val isDark = PicaphotoTheme.isDarkTheme
+    val hudForeground = if (isDark) DesignTokens.picaLavender else DesignTokens.picaWhite
+    val hudTintFilter = if (isDark) ColorFilter.tint(DesignTokens.picaLavender) else null
 
     Column(
         modifier = modifier
@@ -208,19 +212,14 @@ fun CameraScreen(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(DesignTokens.DarkColors.surfaceVariant)
-                    .border(
-                        width = 1.dp,
-                        color = DesignTokens.LightColors.strokeLight.copy(alpha = 0.28f),
-                        shape = CircleShape,
-                    )
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
                     painter = painterResource(id = AppIcons.Drawables.BackWhite),
                     contentDescription = stringResource(R.string.action_back),
-                    modifier = Modifier.size(width = 16.dp, height = 14.dp),
+                    colorFilter = hudTintFilter,
+                    modifier = Modifier.size(width = 18.dp, height = 16.dp),
                 )
             }
 
@@ -235,19 +234,14 @@ fun CameraScreen(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(DesignTokens.DarkColors.surfaceVariant)
-                    .border(
-                        width = 1.dp,
-                        color = DesignTokens.LightColors.strokeLight.copy(alpha = 0.28f),
-                        shape = CircleShape,
-                    )
                     .clickable(onClick = onSettingsClick),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
                     painter = painterResource(id = AppIcons.Drawables.SettingsGear),
                     contentDescription = stringResource(R.string.nav_settings),
-                    modifier = Modifier.size(20.dp),
+                    colorFilter = hudTintFilter,
+                    modifier = Modifier.size(DesignTokens.IconSize.settings),
                 )
             }
         }
@@ -309,7 +303,7 @@ fun CameraScreen(
                         Text(
                             text = stringResource(R.string.camera_permission_prompt),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = DesignTokens.LightColors.pureWhite,
+                            color = hudForeground,
                             textAlign = TextAlign.Center,
                         )
                         PicaPillActionButton(
@@ -386,7 +380,7 @@ fun CameraScreen(
                         Text(
                             text = aspectLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = DesignTokens.LightColors.pureWhite,
+                            color = hudForeground,
                         )
                     }
 
@@ -407,7 +401,7 @@ fun CameraScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Cameraswitch,
                                 contentDescription = stringResource(R.string.camera_flip_cd),
-                                tint = DesignTokens.LightColors.pureWhite,
+                                tint = hudForeground,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -430,7 +424,7 @@ fun CameraScreen(
                             Icon(
                                 imageVector = if (showGrid) Icons.Rounded.GridOn else Icons.Rounded.GridOff,
                                 contentDescription = stringResource(R.string.camera_grid_cd),
-                                tint = DesignTokens.LightColors.pureWhite,
+                                tint = hudForeground,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -441,7 +435,7 @@ fun CameraScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(DesignTokens.LightColors.pureWhite.copy(alpha = flashAnim.value)),
+                            .background(DesignTokens.picaWhite.copy(alpha = flashAnim.value)),
                     )
                 }
             }
@@ -467,7 +461,7 @@ fun CameraScreen(
                         .background(DesignTokens.DarkColors.surfaceVariant)
                         .border(
                             width = 1.5.dp,
-                            color = DesignTokens.LightColors.pureWhite.copy(alpha = 0.75f),
+                            color = hudForeground.copy(alpha = 0.75f),
                             shape = RoundedCornerShape(DesignTokens.Radii.md),
                         )
                         .clickable(enabled = lastPhoto != null) {
@@ -500,7 +494,7 @@ fun CameraScreen(
                         scaleY = shutterScale
                     }
                     .clip(CircleShape)
-                    .background(DesignTokens.LightColors.pureWhite)
+                    .background(hudForeground)
                     .clickable(
                         interactionSource = shutterInteraction,
                         indication = null,
@@ -532,20 +526,14 @@ fun CameraScreen(
                     modifier = Modifier
                         .size(50.dp)
                         .clip(CircleShape)
-                        .background(DesignTokens.DarkColors.surfaceVariant)
-                        .border(
-                            width = 1.dp,
-                            color = DesignTokens.LightColors.strokeLight.copy(alpha = 0.35f),
-                            shape = CircleShape,
-                        )
                         .clickable(onClick = onSelectPhotos),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PhotoLibrary,
                         contentDescription = stringResource(R.string.camera_photos_label),
-                        tint = DesignTokens.LightColors.pureWhite,
-                        modifier = Modifier.size(22.dp),
+                        tint = hudForeground,
+                        modifier = Modifier.size(24.dp),
                     )
                 }
                 Text(

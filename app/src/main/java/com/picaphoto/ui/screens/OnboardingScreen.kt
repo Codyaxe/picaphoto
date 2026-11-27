@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -150,7 +151,7 @@ fun OnboardingScreen(
                 Text(
                     text = stringResource(R.string.onboarding_get_started),
                     style = DesignTokens.CtaLabelStyle,
-                    color = DesignTokens.LightColors.pureWhite,
+                    color = DesignTokens.picaWhite,
                 )
             }
         }
@@ -161,7 +162,7 @@ fun OnboardingScreen(
         ModalBottomSheet(
             onDismissRequest = { showPermissionsSheet = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = RoundedCornerShape(
                 topStart = DesignTokens.Radii.sheet,
                 topEnd = DesignTokens.Radii.sheet,
@@ -197,11 +198,7 @@ fun PermissionsDrawerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pageColor = if (PicaphotoTheme.isDarkTheme) {
-        MaterialTheme.colorScheme.background
-    } else {
-        DesignTokens.LightColors.pureWhite
-    }
+    val pageColor = MaterialTheme.colorScheme.background
 
     Column(
         modifier = modifier
@@ -226,6 +223,11 @@ fun PermissionsDrawerScreen(
             Image(
                 painter = painterResource(id = backIconRes),
                 contentDescription = stringResource(R.string.action_back),
+                colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                    ColorFilter.tint(MaterialTheme.colorScheme.primary)
+                } else {
+                    null
+                },
                 modifier = Modifier
                     .size(width = 22.dp, height = 22.dp)
                     .clickable(onClick = onBack),
@@ -422,11 +424,7 @@ private fun PermissionCardsList(
             )
 
             if (onOpenSystemSettings != null) {
-                val cardColor = if (PicaphotoTheme.isDarkTheme) {
-                    MaterialTheme.colorScheme.surfaceVariant
-                } else {
-                    DesignTokens.LightColors.pureWhite
-                }
+                val cardColor = MaterialTheme.colorScheme.surfaceVariant
                 androidx.compose.material3.Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(DesignTokens.Radii.md),
@@ -488,11 +486,7 @@ private fun PermissionExplanationCard(
     onAction: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    val cardColor = if (PicaphotoTheme.isDarkTheme) {
-        MaterialTheme.colorScheme.surfaceVariant
-    } else {
-        DesignTokens.LightColors.pureWhite
-    }
+    val cardColor = MaterialTheme.colorScheme.surfaceVariant
     androidx.compose.material3.Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(DesignTokens.Radii.md),

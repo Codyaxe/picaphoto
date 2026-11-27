@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -97,6 +98,16 @@ fun VoiceSearchScreen(
             verticalArrangement = Arrangement.spacedBy(27.dp),
         ) {
             // Speech bubble with downward tail pointing toward Pica
+            val bubbleBg = if (PicaphotoTheme.isDarkTheme) {
+                MaterialTheme.colorScheme.surfaceVariant
+            } else {
+                DesignTokens.picaWhite
+            }
+            val bubbleTextColor = if (PicaphotoTheme.isDarkTheme) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                DesignTokens.LightColors.onBackground
+            }
             Box(
                 modifier = Modifier.width(234.dp),
                 contentAlignment = Alignment.TopCenter,
@@ -104,6 +115,7 @@ fun VoiceSearchScreen(
                 Image(
                     painter = painterResource(id = AppIcons.Drawables.VoiceBubbleTail),
                     contentDescription = null,
+                    colorFilter = ColorFilter.tint(bubbleBg),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .offset(x = 58.dp, y = 16.dp)
@@ -111,7 +123,7 @@ fun VoiceSearchScreen(
                 )
                 Surface(
                     shape = RoundedCornerShape(DesignTokens.Radii.speech),
-                    color = DesignTokens.LightColors.background,
+                    color = bubbleBg,
                     shadowElevation = DesignTokens.Elevation.bubble,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -126,7 +138,7 @@ fun VoiceSearchScreen(
                         Text(
                             text = bubbleText,
                             style = MaterialTheme.typography.titleSmall,
-                            color = DesignTokens.LightColors.onBackground,
+                            color = bubbleTextColor,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -193,16 +205,19 @@ fun VoiceSearchScreen(
                     )
                 }
 
+                val voiceFg = if (PicaphotoTheme.isDarkTheme) DesignTokens.picaLavender else DesignTokens.picaWhite
                 Text(
                     text = stringResource(R.string.voice_screen_listening),
                     style = MaterialTheme.typography.headlineSmall,
-                    color = DesignTokens.LightColors.pureWhite,
+                    color = voiceFg,
                     textAlign = TextAlign.Center,
                 )
             }
         }
 
         // Bottom action pills: "Send" (when speech detected) + "× Cancel"
+        val voiceFg = if (PicaphotoTheme.isDarkTheme) DesignTokens.picaLavender else DesignTokens.picaWhite
+        val voiceTint = if (PicaphotoTheme.isDarkTheme) ColorFilter.tint(DesignTokens.picaLavender) else null
         Row(
             modifier = Modifier
                 .padding(bottom = 52.dp)
@@ -232,12 +247,13 @@ fun VoiceSearchScreen(
                     Image(
                         painter = painterResource(id = AppIcons.Drawables.CancelX),
                         contentDescription = null,
+                        colorFilter = voiceTint,
                         modifier = Modifier.size(13.dp),
                     )
                     Text(
                         text = stringResource(R.string.action_cancel),
                         style = MaterialTheme.typography.titleMedium,
-                        color = DesignTokens.LightColors.pureWhite,
+                        color = voiceFg,
                     )
                 }
             }
@@ -264,13 +280,13 @@ fun VoiceSearchScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Send,
                             contentDescription = null,
-                            tint = DesignTokens.LightColors.pureWhite,
+                            tint = voiceFg,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = stringResource(R.string.action_send),
                             style = MaterialTheme.typography.titleMedium,
-                            color = DesignTokens.LightColors.pureWhite,
+                            color = voiceFg,
                         )
                     }
                 }

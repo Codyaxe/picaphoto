@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -216,6 +217,7 @@ fun PeopleScreen(
     if (confirmDeleteAll) {
         AlertDialog(
             onDismissRequest = { confirmDeleteAll = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             title = { Text(text = stringResource(R.string.people_delete_all_title)) },
             text = { Text(text = stringResource(R.string.people_delete_all_body)) },
             confirmButton = {
@@ -257,11 +259,7 @@ fun PersonDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pageColor = if (PicaphotoTheme.isDarkTheme) {
-        MaterialTheme.colorScheme.background
-    } else {
-        DesignTokens.LightColors.pureWhite
-    }
+    val pageColor = MaterialTheme.colorScheme.background
     val backIconRes = if (PicaphotoTheme.isDarkTheme) {
         AppIcons.Drawables.BackWhite
     } else {
@@ -302,6 +300,11 @@ fun PersonDetailScreen(
                 Image(
                     painter = painterResource(id = backIconRes),
                     contentDescription = stringResource(R.string.action_back),
+                    colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                        ColorFilter.tint(MaterialTheme.colorScheme.primary)
+                    } else {
+                        null
+                    },
                     modifier = Modifier.size(width = 22.dp, height = 22.dp),
                 )
             }
@@ -741,9 +744,14 @@ private fun FaceActionPillButton(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
+    val pillColor = if (PicaphotoTheme.isDarkTheme) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+    } else {
+        MaterialTheme.colorScheme.background.copy(alpha = 0.85f)
+    }
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
+        color = pillColor,
         modifier = Modifier
             .size(28.dp)
             .clip(CircleShape)
@@ -769,6 +777,7 @@ private fun RenameGroupDialog(
     var name by remember(group.id) { mutableStateOf(group.name.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text(text = stringResource(R.string.people_rename_title)) },
         text = {
             OutlinedTextField(
@@ -802,6 +811,7 @@ private fun MergeGroupDialog(
     val sourceLabel = source.name ?: stringResource(R.string.viewer_unnamed_person, source.id)
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text(text = stringResource(R.string.people_merge_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)) {
@@ -838,6 +848,7 @@ private fun SplitFacesDialog(
     val groupLabel = group.name ?: stringResource(R.string.viewer_unnamed_person, group.id)
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text(text = stringResource(R.string.people_split_title, groupLabel)) },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)) {

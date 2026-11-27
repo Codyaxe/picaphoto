@@ -98,7 +98,7 @@ private val DarkExtendedColors = ExtendedColors(
     buttonBrush = DesignTokens.Gradients.properButton,
     aiBrush = DesignTokens.Gradients.aiAccent,
     headerScrimBrush = DesignTokens.Gradients.headerScrim,
-    cameraWordmarkBrush = DesignTokens.Gradients.cameraWordmark,
+    cameraWordmarkBrush = DesignTokens.Gradients.cameraWordmarkDark,
 )
 
 val LocalExtendedColors = staticCompositionLocalOf { LightExtendedColors }

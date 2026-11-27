@@ -82,6 +82,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
@@ -105,6 +106,7 @@ import com.picaphoto.ui.companion.CompanionSkin
 import com.picaphoto.ui.companion.MockupCompanionSkin
 import com.picaphoto.ui.components.PicaChatAvatar
 import com.picaphoto.ui.components.PicaCherryBackdrop
+import com.picaphoto.ui.components.PicaDrawerChevronPill
 import com.picaphoto.ui.components.PicaPhotoOrganizerOverlay
 import com.picaphoto.ui.components.PicaSearchInputRow
 import com.picaphoto.ui.components.PicaSpeechBubble
@@ -284,11 +286,10 @@ fun SearchScreen(
         }
 
         val exitMorph = exitToAiPillAnim.value
-        val isDarkSurface = MaterialTheme.colorScheme.background == DesignTokens.DarkColors.background
-        val transitionVeilColor = if (isDarkSurface) {
+        val transitionVeilColor = if (PicaphotoTheme.isDarkTheme) {
             DesignTokens.LightColors.pureBlack
         } else {
-            DesignTokens.LightColors.pureWhite
+            DesignTokens.picaWhite
         }
         val chatWhiteAlpha = maxOf(
             aiPillWhiteAlpha.value,
@@ -410,7 +411,7 @@ fun SearchScreen(
                             Text(
                                 text = stringResource(R.string.home_search_pill),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.background,
+                                color = DesignTokens.picaWhite,
                                 maxLines = 1,
                             )
                         }
@@ -783,9 +784,7 @@ private fun HomeAndChatUnifiedContent(
                                     Text(
                                         text = stringResource(R.string.home_recent_photos),
                                         style = MaterialTheme.typography.titleLarge,
-                                        color = DesignTokens.LightColors.pureBlack.takeIf {
-                                            MaterialTheme.colorScheme.background == DesignTokens.LightColors.background
-                                        } ?: MaterialTheme.colorScheme.onBackground,
+                                        color = MaterialTheme.colorScheme.onBackground,
                                     )
                                     Row(
                                         modifier = Modifier
@@ -803,6 +802,11 @@ private fun HomeAndChatUnifiedContent(
                                         Image(
                                             painter = painterResource(id = AppIcons.Drawables.ChevronRight),
                                             contentDescription = null,
+                                            colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                                                ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant)
+                                            } else {
+                                                null
+                                            },
                                             modifier = Modifier.size(DesignTokens.IconSize.sm),
                                         )
                                     }
@@ -926,9 +930,19 @@ private fun HomeAndChatUnifiedContent(
                                         ),
                                     )
                                     IconButton(onClick = onExitChatMode) {
+                                        val backRes = if (PicaphotoTheme.isDarkTheme) {
+                                            AppIcons.Drawables.BackWhite
+                                        } else {
+                                            AppIcons.Drawables.BackArrow
+                                        }
                                         Image(
-                                            painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                                            painter = painterResource(id = backRes),
                                             contentDescription = stringResource(R.string.action_back),
+                                            colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                                                ColorFilter.tint(MaterialTheme.colorScheme.primary)
+                                            } else {
+                                                null
+                                            },
                                             modifier = Modifier.size(width = 18.dp, height = 16.dp),
                                         )
                                     }
@@ -1091,13 +1105,11 @@ private fun HomeAndChatUnifiedContent(
 
             // Centered expand/collapse chevron circle pill (tap or swipe up/down in Chat Mode)
             if (chatProgress > 0.05f) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.background,
-                    shadowElevation = DesignTokens.Elevation.low,
+                PicaDrawerChevronPill(
+                    rotationDegrees = chevronRotation,
+                    contentDescription = stringResource(R.string.chat_toggle_expand_cd),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .size(DesignTokens.IconSize.chevronPill)
                         .graphicsLayer {
                             alpha = chatProgress
                             scaleX = 0.7f + 0.3f * chatProgress
@@ -1121,17 +1133,7 @@ private fun HomeAndChatUnifiedContent(
                             )
                         }
                         .clickable(enabled = state.isChatMode, onClick = onToggleExpanded),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Image(
-                            painter = painterResource(id = AppIcons.Drawables.ChevronUpPill),
-                            contentDescription = stringResource(R.string.chat_toggle_expand_cd),
-                            modifier = Modifier
-                                .size(DesignTokens.IconSize.chevronPill)
-                                .rotate(chevronRotation),
-                        )
-                    }
-                }
+                )
             }
         }
         }
@@ -1268,6 +1270,11 @@ private fun UtilityMenuRow(
         Image(
             painter = painterResource(id = iconRes),
             contentDescription = null,
+            colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
+            } else {
+                null
+            },
             modifier = Modifier.size(26.dp),
         )
         Text(
@@ -1279,6 +1286,11 @@ private fun UtilityMenuRow(
         Image(
             painter = painterResource(id = AppIcons.Drawables.ChevronRight),
             contentDescription = null,
+            colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                null
+            },
             modifier = Modifier.size(DesignTokens.IconSize.sm),
         )
     }
@@ -1385,6 +1397,11 @@ private fun ChatPhotoResultsBubble(
                     Image(
                         painter = painterResource(id = AppIcons.Drawables.ChevronRight),
                         contentDescription = null,
+                        colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                            ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            null
+                        },
                         modifier = Modifier.size(DesignTokens.IconSize.sm),
                     )
                 }
@@ -1497,10 +1514,12 @@ private fun SeeAllSearchResultContent(
                                 color = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier.weight(1f),
                             )
+                            val toolbarTint = ColorFilter.tint(MaterialTheme.colorScheme.onBackground)
                             Box(modifier = Modifier.clickable { activeOrganizerMode = OrganizerPanelMode.FILTER }) {
                                 Image(
                                     painter = painterResource(id = AppIcons.Drawables.Filter),
                                     contentDescription = stringResource(R.string.photos_filter_cd),
+                                    colorFilter = toolbarTint,
                                     modifier = Modifier.size(DesignTokens.IconSize.organizer),
                                 )
                                 if (state.resultOnlyWithPlace) {
@@ -1516,6 +1535,7 @@ private fun SeeAllSearchResultContent(
                             Image(
                                 painter = painterResource(id = AppIcons.Drawables.Sort),
                                 contentDescription = stringResource(R.string.photos_sort_cd),
+                                colorFilter = toolbarTint,
                                 modifier = Modifier
                                     .size(DesignTokens.IconSize.organizer)
                                     .clickable { activeOrganizerMode = OrganizerPanelMode.SORT },
@@ -1523,13 +1543,24 @@ private fun SeeAllSearchResultContent(
                             Image(
                                 painter = painterResource(id = AppIcons.Drawables.ViewGrid),
                                 contentDescription = stringResource(R.string.photos_grid_cd),
+                                colorFilter = toolbarTint,
                                 modifier = Modifier
                                     .size(DesignTokens.IconSize.organizer)
                                     .clickable { activeOrganizerMode = OrganizerPanelMode.VIEW },
                             )
+                            val seeAllBackRes = if (PicaphotoTheme.isDarkTheme) {
+                                AppIcons.Drawables.BackWhite
+                            } else {
+                                AppIcons.Drawables.BackArrow
+                            }
                             Image(
-                                painter = painterResource(id = AppIcons.Drawables.BackArrow),
+                                painter = painterResource(id = seeAllBackRes),
                                 contentDescription = stringResource(R.string.action_back),
+                                colorFilter = if (PicaphotoTheme.isDarkTheme) {
+                                    ColorFilter.tint(MaterialTheme.colorScheme.primary)
+                                } else {
+                                    null
+                                },
                                 modifier = Modifier
                                     .size(width = 18.dp, height = 16.dp)
                                     .clickable(onClick = onBack),
@@ -1653,6 +1684,7 @@ private fun EditTranscriptDialog(
     var text by remember(initial) { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         title = { Text(text = stringResource(R.string.search_transcript_edit_title)) },
         text = {
             OutlinedTextField(

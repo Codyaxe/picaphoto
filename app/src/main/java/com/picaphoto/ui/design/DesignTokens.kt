@@ -24,6 +24,9 @@ import com.picaphoto.R
  */
 object DesignTokens {
 
+    val picaWhite = Color(0xFFFBF9FE)
+    val picaLavender = DarkColors.primary
+
     val GothamRounded = FontFamily(
         Font(R.font.gotham_rounded_light, FontWeight.Light),
         Font(R.font.gotham_rounded_book, FontWeight.Normal),
@@ -134,8 +137,13 @@ object DesignTokens {
         )
         val cameraWordmark = Brush.verticalGradient(
             0.0f to Color(0xFFE8D8FC),
-            0.43f to Color(0xFFFFFFFF),
-            1.0f to Color(0xFFFFFFFF),
+            0.43f to Color(0xFFFBF9FE),
+            1.0f to Color(0xFFFBF9FE),
+        )
+        val cameraWordmarkDark = Brush.verticalGradient(
+            0.0f to Color(0xFFF3E9FF),
+            0.45f to Color(0xFFD2AFFF),
+            1.0f to Color(0xFFD2AFFF),
         )
     }
 

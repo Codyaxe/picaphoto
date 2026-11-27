@@ -26,40 +26,42 @@ class MainActivity : ComponentActivity() {
         val container = (application as PicaphotoApplication).container
 
         setContent {
-            var onboardingDone by remember { mutableStateOf<Boolean?>(null) }
-            val settings by container.settingsStore.settingsFlow.collectAsStateWithLifecycle(
-                initialValue = AppSettings(),
+            var initialSettings by remember { mutableStateOf<AppSettings?>(null) }
+            val liveSettings by container.settingsStore.settingsFlow.collectAsStateWithLifecycle(
+                initialValue = initialSettings ?: AppSettings(),
             )
 
             LaunchedEffect(Unit) {
-                onboardingDone = container.settingsStore.current().onboardingCompleted
+                initialSettings = container.settingsStore.current()
             }
 
-            val isDarkTheme = when (settings.themeMode) {
-                AppThemeMode.DARK -> true
-                AppThemeMode.LIGHT -> false
-                AppThemeMode.SYSTEM -> isSystemInDarkTheme()
-            }
-
-            LaunchedEffect(isDarkTheme) {
-                if (isDarkTheme) {
-                    enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-                        navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-                    )
-                } else {
-                    enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
-                        navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
-                    )
+            val resolvedSettings = initialSettings
+            if (resolvedSettings != null) {
+                val activeSettings = liveSettings
+                val isDarkTheme = when (activeSettings.themeMode) {
+                    AppThemeMode.DARK -> true
+                    AppThemeMode.LIGHT -> false
+                    AppThemeMode.SYSTEM -> isSystemInDarkTheme()
                 }
-            }
 
-            PicaphotoTheme(darkTheme = isDarkTheme) {
-                onboardingDone?.let { completed ->
+                LaunchedEffect(isDarkTheme) {
+                    if (isDarkTheme) {
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                        )
+                    } else {
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+                            navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+                        )
+                    }
+                }
+
+                PicaphotoTheme(darkTheme = isDarkTheme) {
                     PicaphotoApp(
                         container = container,
-                        initialOnboardingCompleted = completed,
+                        initialOnboardingCompleted = resolvedSettings.onboardingCompleted,
                     )
                 }
             }
